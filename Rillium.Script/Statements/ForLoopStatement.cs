@@ -21,7 +21,7 @@ namespace Rillium.Script.Statements
             Body = body;
         }
 
-        public override void Execute(Scope scope)
+        public override Expression? Execute(Scope scope)
         {
             // Evaluate the initial expression
             Initialization.Execute(scope);
@@ -30,22 +30,26 @@ namespace Rillium.Script.Statements
             while (Condition.EvaluateToBool(scope))
             {
                 // Execute the loop body
-                Body.Execute(scope);
+                if (Body.Execute(scope) is Expression returned) { return returned; }
 
                 // Evaluate the increment expression
                 Iteration.Execute(scope);
             }
+
+            return null;
         }
 
-        public override async Task ExecuteAsync(Scope scope)
+        public override async Task<Expression?> ExecuteAsync(Scope scope)
         {
             await Initialization.ExecuteAsync(scope);
 
             while (await Condition.EvaluateToBoolAsync(scope))
             {
-                await Body.ExecuteAsync(scope);
+                if (await Body.ExecuteAsync(scope) is Expression returned) { return returned; }
                 await Iteration.ExecuteAsync(scope);
             }
+
+            return null;
         }
     }
 }

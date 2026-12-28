@@ -59,7 +59,7 @@ namespace Rillium.Script.Test
         [TestMethod]
         public void NumbersWithoutOperatorShouldThrow()
         {
-            const string message = "Line 1. Syntax error. Expected operator.";
+            const string message = "Line 1. Invalid token 'Number' found when expecting ';'.";
             TestHelpers.ShouldThrowWithMessage<SyntaxException>("1 1", message);
             TestHelpers.ShouldThrowWithMessage<SyntaxException>("1 1;", message);
         }

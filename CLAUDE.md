@@ -15,22 +15,24 @@ No separate lint command — style is enforced via `.editorconfig` in `Rillium.S
 
 ## Project Structure
 
-- **Rillium.Script/** — Main library (NuGet package), multi-targets `net6.0` and `net8.0`
-- **Rillium.Script.Test/** — MSTest unit tests (has `InternalsVisibleTo` access)
+- **Rillium.Script/** — Main library (NuGet package), targets `net10.0` only, which also runs on later versions. It has no package dependencies or framework-specific code, so more targets are not needed
+- **Rillium.Script.Test/** — MSTest unit tests for `net10.0` and `net11.0` (has `InternalsVisibleTo` access)
 
 ## Architecture
 
 Rillium.Script is a runtime scripting engine with C#-like syntax. It follows a classic **Lexer → Parser → AST → Evaluator** pipeline:
 
-1. **`Evaluator`** (static, only public API) — Entry point. `Evaluate<T>()` returns a typed result; `Run()` returns output + console text. Passes `args` parameter array into scope as the `args` variable.
+1. **`Evaluator`** (static) — Entry point. `Compile()` returns a reusable `CompiledScript`. `Evaluate<T>()` returns a typed result; `Run()` returns output + console text (always empty, scripts cannot write to the console). Passes `args` parameter array into scope as the `args` variable.
 
 2. **`Lexer`** (internal) — Tokenizes source into `Token` objects. Tracks line numbers for error reporting. Supports `//` and `/* */` comments.
 
-3. **`Parser`** (internal) — Recursive descent parser. Consumes tokens, builds and immediately evaluates AST nodes. Uses `Scope` for variable storage and `FunctionTable` for callable functions.
+3. **`Parser`** (internal) — Recursive descent parser. Consumes tokens and builds statements; nothing is evaluated while parsing. Binary operators use precedence climbing (`ParseBinaryExpression`). Statements must be separated by `;`, optional after the last one of a script or block.
 
 4. **`Scope`** (internal) — Flat `Dictionary<string, object?>` variable store. The special key `__return__` holds the implicit return value (last expression result).
 
-5. **`FunctionTable`** (internal) — Registry of built-in functions. Pre-populated with all `System.Math` methods via `FunctionHelpers.DefaultFunctions()`. Supports overloads keyed by argument count.
+5. **`FunctionTable`** (internal) — Immutable registry of callable functions. `FunctionTable.Default` holds the `System.Math` methods from `FunctionHelpers.DefaultFunctions()` and is shared by all scripts; custom functions from `ScriptOptions` are layered on top. Supports overloads keyed by argument count.
+
+6. **`ScriptLimits`** (internal) — Limits set through `ScriptOptions`, such as `MaxNestingDepth` and `MaxArrayElements`. The parser counts nesting, and arrays track their depth and total element count. New code that evaluates or parses recursively must call `ScriptLimits.CheckStack`, because a stack overflow ends the host process.
 
 ### AST Nodes
 
@@ -40,13 +42,14 @@ Rillium.Script is a runtime scripting engine with C#-like syntax. It follows a c
 
 ### Control Flow
 
-`ReturnStatement` throws `ReturnStatementException` (internal) which is caught by the parser to implement early return from blocks/loops.
+`Statement.Execute` returns the evaluated expression when a `return` statement ran, otherwise null. Blocks, loops and `if` statements stop and pass a non-null result up to `CompiledScript`, which converts it with `ToOutput`.
 
 ### Exceptions (public)
 
 - `ScriptException` — base for all script errors
 - `SyntaxException : ScriptException` — parse/tokenization errors
 - `BadNameException : ScriptException` — undefined variable/function
+- `ScriptLimitException : ScriptException` — a limit from `ScriptOptions` was exceeded
 
 ### Type System
 

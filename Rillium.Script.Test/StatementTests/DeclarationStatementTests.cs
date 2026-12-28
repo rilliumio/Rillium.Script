@@ -1,5 +1,4 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Rillium.Script.Exceptions;
 using Rillium.Script.Expressions;
 using Rillium.Script.Statements;
 
@@ -9,18 +8,9 @@ namespace Rillium.Script.Test.StatementTests
     public class DeclarationStatementTests
     {
         [TestMethod]
-        public void ReturnStatementExecuteShouldThrow()
-        {
-            var token = new Token(TokenId.String, null, 0);
-            var ex = new ReturnStatement(token.BuildLiteralExpression());
-
-            Assert.ThrowsException<ReturnStatementException>(() => ex.Execute(null));
-        }
-
-        [TestMethod]
         public void ExecuteSetsVariableInScope()
         {
-            var scope = new Scope(new FunctionTable());
+            var scope = new Scope(FunctionTable.Default);
             var identifier = new Token(TokenId.Identifier, "myVar", 0);
             var initializer = new NumberExpression(identifier, 42.0);
             var statement = new DeclarationStatement(identifier, initializer);
@@ -36,7 +26,7 @@ namespace Rillium.Script.Test.StatementTests
         [TestMethod]
         public void ExecuteWithNullInitializerSetsNull()
         {
-            var scope = new Scope(new FunctionTable());
+            var scope = new Scope(FunctionTable.Default);
             var identifier = new Token(TokenId.Identifier, "x", 0);
             var statement = new DeclarationStatement(identifier, null);
 
@@ -50,7 +40,7 @@ namespace Rillium.Script.Test.StatementTests
         [TestMethod]
         public void ExecuteWithLiteralInitializer()
         {
-            var scope = new Scope(new FunctionTable());
+            var scope = new Scope(FunctionTable.Default);
             var identifier = new Token(TokenId.Identifier, "name", 0);
             var literalToken = new Token(TokenId.String, "hello", 0);
             var initializer = literalToken.BuildLiteralExpression();
@@ -66,7 +56,7 @@ namespace Rillium.Script.Test.StatementTests
         [TestMethod]
         public void ExecuteOverwritesExistingVariable()
         {
-            var scope = new Scope(new FunctionTable());
+            var scope = new Scope(FunctionTable.Default);
             var identifier = new Token(TokenId.Identifier, "x", 0);
 
             var first = new DeclarationStatement(identifier, new NumberExpression(identifier, 1.0));

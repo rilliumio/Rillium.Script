@@ -3,12 +3,12 @@
     internal class IdentifierExpression : Expression
     {
         public string Name => this.Token.Value;
-        private readonly TokenId nextTokenId;
+        public TokenId NextTokenId { get; }
 
         public IdentifierExpression(Token token, TokenId nextTokenId)
             : base(token)
         {
-            this.nextTokenId = nextTokenId;
+            this.NextTokenId = nextTokenId;
         }
 
         public override Expression Evaluate(Scope scope)
@@ -17,35 +17,22 @@
             {
                 if (scopeExpression is NumberExpression numberExpression)
                 {
-                    if (this.Token.PreToken == TokenId.PlusPlus)
+                    if (this.Token.PreToken is TokenId preToken)
                     {
-                        numberExpression.Increment();
-                        return numberExpression;
+                        NumberExpression updated = numberExpression.Step(preToken);
+                        scope.Set(this.Name, updated);
+                        return updated;
                     }
 
-                    if (this.Token.PreToken == TokenId.MinusMinus)
+                    if (this.NextTokenId is TokenId.PlusPlus or TokenId.MinusMinus)
                     {
-                        numberExpression.Decrement();
-                        return numberExpression;
-                    }
-
-
-                    if (this.nextTokenId == TokenId.PlusPlus)
-                    {
-                        var copy = new NumberExpression(numberExpression.Token, numberExpression.Value);
-                        numberExpression.Increment();
-                        return copy;
-                    }
-
-                    if (this.nextTokenId == TokenId.MinusMinus)
-                    {
-                        var copy = new NumberExpression(numberExpression.Token, numberExpression.Value);
-                        numberExpression.Decrement();
-                        return copy;
+                        scope.Set(this.Name, numberExpression.Step(this.NextTokenId));
                     }
 
                     return numberExpression;
                 }
+
+                if (scopeExpression is ArrayExpression arrayExpression) { return arrayExpression; }
 
                 if (scopeExpression is LiteralExpression literalExpression
                     && literalExpression.Value.TypeId != LiteralTypeId.UnAssigned)

@@ -1,4 +1,4 @@
-using Rillium.Script.Exceptions;
+using System.Globalization;
 using Rillium.Script.Expressions;
 using Rillium.Script.Statements;
 
@@ -6,129 +6,72 @@ namespace Rillium.Script
 {
     public class CompiledScript
     {
-        private readonly List<Statement> statements;
+        private readonly BlockStatement body;
         private readonly FunctionTable functions;
+        private readonly ScriptLimits limits;
 
-        internal CompiledScript(List<Statement> statements, FunctionTable functions)
+        internal CompiledScript(List<Statement> statements, FunctionTable functions, ScriptLimits limits)
         {
-            this.statements = statements;
+            this.body = new BlockStatement(statements);
             this.functions = functions;
+            this.limits = limits;
         }
 
-        public T? Evaluate<T>(params object[]? args)
-        {
-            var (result, console) = this.Run(args);
-            return ConvertResult<T>(result);
-        }
+        public T? Evaluate<T>(params object[]? args) =>
+            ConvertResult<T>(this.Execute(args));
 
-        public async Task<T?> EvaluateAsync<T>(params object[]? args)
-        {
-            var (result, console) = await this.RunAsync(args);
-            return ConvertResult<T>(result);
-        }
+        public async Task<T?> EvaluateAsync<T>(params object[]? args) =>
+            ConvertResult<T>(await this.ExecuteAsync(args));
 
-        public (object? output, string console) Run(params object[]? args)
-        {
-            using var memoryStream = new MemoryStream();
-            using var streamWriter = new StreamWriter(memoryStream);
+        /// <summary>
+        ///     Runs the script. Scripts cannot write to the console, so its text is always empty.
+        /// </summary>
+        public (object? output, string console) Run(params object[]? args) =>
+            (this.Execute(args), string.Empty);
 
-            var output = this.Run(streamWriter, args);
-
-            memoryStream.Seek(0, SeekOrigin.Begin);
-
-            using var streamReader = new StreamReader(memoryStream);
-
-            return (output, streamReader.ReadToEnd());
-        }
-
-        public async Task<(object? output, string console)> RunAsync(params object[]? args)
-        {
-            using var memoryStream = new MemoryStream();
-            using var streamWriter = new StreamWriter(memoryStream);
-
-            var output = await this.RunAsync(streamWriter, args);
-
-            memoryStream.Seek(0, SeekOrigin.Begin);
-
-            using var streamReader = new StreamReader(memoryStream);
-
-            return (output, streamReader.ReadToEnd());
-        }
+        /// <inheritdoc cref="Run(object[])"/>
+        public async Task<(object? output, string console)> RunAsync(params object[]? args) =>
+            (await this.ExecuteAsync(args), string.Empty);
 
         public object? Run(StreamWriter output, params object[]? args)
         {
-            var scope = new Scope(this.functions);
-            scope.InitializeScopeArguments(args);
-
-            return Execute(this.statements, scope, output);
+            var result = this.Execute(args);
+            output.Flush();
+            return result;
         }
 
         public async Task<object?> RunAsync(StreamWriter output, params object[]? args)
         {
-            var scope = new Scope(this.functions);
+            var result = await this.ExecuteAsync(args);
+            output.Flush();
+            return result;
+        }
+
+        private object? Execute(object[]? args)
+        {
+            var scope = this.CreateScope(args);
+            return GetOutput(this.body.Execute(scope), scope);
+        }
+
+        private async Task<object?> ExecuteAsync(object[]? args)
+        {
+            var scope = this.CreateScope(args);
+            return GetOutput(await this.body.ExecuteAsync(scope), scope);
+        }
+
+        private Scope CreateScope(object[]? args)
+        {
+            var scope = new Scope(this.functions, this.limits);
             scope.InitializeScopeArguments(args);
-
-            return await ExecuteAsync(this.statements, scope, output);
+            return scope;
         }
 
-        internal static object? Execute(List<Statement> statements, Scope scope, StreamWriter output)
+        // Without a return statement the output is the value of the last expression statement.
+        private static object? GetOutput(Expression? returned, Scope scope)
         {
-            foreach (var statement in statements)
-            {
-                if (statement is ReturnStatement returnStatement)
-                {
-                    return returnStatement.EvaluateReturnExpression(scope);
-                }
+            if (returned != null) { return returned.ToOutput(scope); }
 
-                try
-                {
-                    statement.Execute(scope);
-                }
-                catch (ReturnStatementException returnStatementException)
-                {
-                    return returnStatementException.returnStatement.EvaluateReturnExpression(scope);
-                }
-            }
-
-            output.Flush();
-
-            if (scope.TryGet(Constants.OutputValueKey, out var outputValue))
-            {
-                if (outputValue is Expression ex) { return ex.Evaluate(scope); }
-                return outputValue;
-            }
-
-            return null;
-        }
-
-        internal static async Task<object?> ExecuteAsync(List<Statement> statements, Scope scope, StreamWriter output)
-        {
-            foreach (var statement in statements)
-            {
-                if (statement is ReturnStatement returnStatement)
-                {
-                    return await returnStatement.EvaluateReturnExpressionAsync(scope);
-                }
-
-                try
-                {
-                    await statement.ExecuteAsync(scope);
-                }
-                catch (ReturnStatementException returnStatementException)
-                {
-                    return await returnStatementException.returnStatement.EvaluateReturnExpressionAsync(scope);
-                }
-            }
-
-            output.Flush();
-
-            if (scope.TryGet(Constants.OutputValueKey, out var outputValue))
-            {
-                if (outputValue is Expression ex) { return await ex.EvaluateAsync(scope); }
-                return outputValue;
-            }
-
-            return null;
+            return scope.TryGet(Constants.OutputValueKey, out var value) ? value : null;
         }
 
         private static T? ConvertResult<T>(object? result)
@@ -136,63 +79,46 @@ namespace Rillium.Script
             if (result is T t) { return t; }
             var typeT = typeof(T);
 
-            if (result is NumberExpression numberExpression && numberExpression.Value is double nev)
+            return result switch
             {
-                return (T)Convert.ChangeType(nev, typeof(T));
+                null when default(T) is null => default,
+                null => throw new ArgumentException($"Could not convert null output to type '{typeT.Name}'"),
+                List<object?> list when typeT.IsArray => (T)(object)ConvertArray(list, typeT.GetElementType()!),
+                double number when typeT == typeof(decimal) => (T)NumberConverter.Cast(number, typeT)!,
+                IConvertible => (T)Convert.ChangeType(result, typeT, CultureInfo.InvariantCulture),
+                _ => throw new ArgumentException(
+                    $"Could not convert output type '{result.GetType().Name}' to type '{typeT.Name}'"),
+            };
+        }
+
+        private static Array ConvertArray(List<object?> list, Type elementType)
+        {
+            var array = Array.CreateInstance(elementType, list.Count);
+            for (var i = 0; i < list.Count; i++)
+            {
+                array.SetValue(ConvertElement(list[i], elementType), i);
             }
 
-            if (result is LiteralExpression literalExpression)
+            return array;
+        }
+
+        private static object? ConvertElement(object? element, Type type)
+        {
+            if (type.IsInstanceOfType(element)) { return element; }
+            if (element == null && !type.IsValueType) { return null; }
+
+            if (element is List<object?> list && type.IsArray)
             {
-                return (T?)Convert.ChangeType(literalExpression.Value.Value, typeof(T));
+                return ConvertArray(list, type.GetElementType()!);
             }
 
-            if (result is double doubleResult)
+            if (element is double number && NumberConverter.Cast(number, type) is object converted)
             {
-                return (T)Convert.ChangeType(doubleResult, typeof(T));
+                return converted;
             }
 
-            if (result is List<object> olist)
-            {
-                if (typeT == typeof(byte[]))
-                {
-                    return (T)(object)(olist.Select(x =>
-                          x is double d ? (byte)d
-                        : x is short s ? (byte)s
-                        : x is int i ? (byte)i
-                        : x is byte b ? b
-                        : throw new ArgumentException(x.GetType().Name)).ToArray());
-                }
-
-                if (typeT == typeof(short[]))
-                {
-                    return (T)(object)(olist.Select(x =>
-                          x is double d ? (short)d
-                        : x is short s ? s
-                        : x is int i ? (short)i
-                        : x is byte b ? (short)b
-                        : throw new ArgumentException(x.GetType().Name)).ToArray());
-                }
-
-                if (typeT == typeof(int[]))
-                {
-                    return (T)(object)(olist.Select(x =>
-                          x is int i ? i
-                        : x is double d ? (int)d
-                        : throw new ArgumentException(x.GetType().Name)).ToArray());
-                }
-
-                if (typeT == typeof(double[]))
-                {
-                    return (T)(object)(olist.Select(x =>
-                          x is double d ? d
-                        : x is int i ? (double)i
-                        : throw new ArgumentException(x.GetType().Name)).ToArray());
-                }
-            }
-
-            return (result == null)
-                ? throw new ArgumentException($"Could not convert null output to type '{typeT.Name}'")
-                : throw new ArgumentException($"Could not convert output type '{result.GetType().Name}' to type '{typeT.Name}'");
+            throw new ArgumentException(
+                $"Could not convert array element type '{element?.GetType().Name ?? "null"}' to type '{type.Name}'");
         }
     }
 }

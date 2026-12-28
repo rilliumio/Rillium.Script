@@ -36,74 +36,94 @@ namespace Rillium.Script
             };
         }
 
-        public static bool EvaluateToBool(this Expression ex, Scope scope)
+        public static bool EvaluateToBool(this Expression ex, Scope scope) =>
+            ex.Evaluate(scope).ConvertToBool(ex.Token, scope);
+
+        public static async Task<bool> EvaluateToBoolAsync(this Expression ex, Scope scope) =>
+            (await ex.EvaluateAsync(scope)).ConvertToBool(ex.Token, scope);
+
+        public static object EvaluateToType(this Expression ex, LiteralTypeId literalTypeId, Scope scope) =>
+            ex.Evaluate(scope).ConvertToType(literalTypeId, ex.Token, scope);
+
+        /// <summary>
+        ///     Converts an already evaluated expression to the value of the requested type.
+        /// </summary>
+        /// <param name="evaluated">The evaluated expression.</param>
+        /// <param name="literalTypeId">The requested type.</param>
+        /// <param name="source">Token of the expression before evaluation, used for error reporting.</param>
+        /// <param name="scope">The scope.</param>
+        public static object ConvertToType(
+            this Expression evaluated, LiteralTypeId literalTypeId, Token source, Scope scope)
         {
-            var e = ex;
-            while (true)
+            switch (literalTypeId)
             {
-                if (e is LiteralExpression le && le.Value.TypeId == LiteralTypeId.Bool)
-                {
-                    return le.Value.Value is true;
-                }
-
-                if (e is NumberExpression ne) { return IsTrue(ne.Value); }
-
-                e = ex.Evaluate(scope);
+                case LiteralTypeId.Number:
+                    return evaluated is NumberExpression ne
+                        ? ne.Value
+                        : throw ConversionException(evaluated, "double", source, scope);
+                case LiteralTypeId.String:
+                    return evaluated is LiteralExpression le && le.Value.TypeId == LiteralTypeId.String
+                        ? (string)le.Value.Value!
+                        : throw new ScriptException(source.AtLine("Cannot convert expression to string."));
+                case LiteralTypeId.Bool:
+                    return evaluated.ConvertToBool(source, scope);
+                default: throw new NotImplementedException($"Expression conversion to {nameof(literalTypeId)} '{literalTypeId}' not implemented.");
             }
         }
 
-        public static async Task<bool> EvaluateToBoolAsync(this Expression ex, Scope scope)
+        private static bool ConvertToBool(this Expression evaluated, Token source, Scope scope)
         {
-            var e = await ex.EvaluateAsync(scope);
-
-            if (e is LiteralExpression le && le.Value.TypeId == LiteralTypeId.Bool)
+            if (evaluated is LiteralExpression le && le.Value.TypeId == LiteralTypeId.Bool)
             {
                 return le.Value.Value is true;
             }
 
-            if (e is NumberExpression ne) { return IsTrue(ne.Value); }
-
-            return e.EvaluateToBool(scope);
+            return evaluated is NumberExpression ne
+                ? ne.Value != 0
+                : throw ConversionException(evaluated, "bool", source, scope);
         }
 
-        public static double EvaluateToDouble(this Expression ex, Scope scope)
+        /// <summary>
+        ///     Throws if an evaluated expression is a missing or unassigned variable.
+        /// </summary>
+        public static Expression ShouldHaveValue(this Expression evaluated, Token source, Scope scope)
         {
-            var e = ex;
-            while (true)
+            object? value = evaluated;
+
+            // An identifier evaluates to itself when it has no usable value.
+            if (evaluated is IdentifierExpression identifier && !scope.TryGet(identifier.Name, out value))
             {
-                if (e is NumberExpression ne)
-                {
-                    return ne.Value;
-                }
-
-                if (e is LiteralExpression literalExpression)
-                {
-                    if (literalExpression.Value.TypeId == LiteralTypeId.String)
-                    {
-                        throw new ScriptException($"Line {ex.Token.Line + 1}. Cannot convert type {literalExpression.Value.TypeId} to double.");
-                    }
-                }
-
-                e = ex.Evaluate(scope);
+                throw source.NameDoesNotExist(identifier.Name);
             }
+
+            if (value is LiteralExpression literal) { literal.ShouldNotBeUnassigned(); }
+
+            return evaluated;
         }
 
-        public static object EvaluateToType(this Expression ex, LiteralTypeId literalTypeId, Scope scope)
+        private static ScriptException ConversionException(
+            Expression evaluated, string typeName, Token source, Scope scope)
         {
-            switch (literalTypeId)
+            return evaluated.ShouldHaveValue(source, scope) is LiteralExpression le
+                ? new ScriptException(source.AtLine($"Cannot convert type {le.Value.TypeId} to {typeName}."))
+                : new ScriptException(source.AtLine($"Cannot convert expression to {typeName}."));
+        }
+
+        /// <summary>
+        ///     Converts an evaluated expression to the value given to the caller of the script.
+        /// </summary>
+        public static object? ToOutput(this Expression evaluated, Scope scope)
+        {
+            ScriptLimits.CheckStack(evaluated.Token);
+
+            return evaluated.ShouldHaveValue(evaluated.Token, scope) switch
             {
-                case LiteralTypeId.Number: return EvaluateToDouble(ex, scope);
-                case LiteralTypeId.String:
-                {
-                    Expression e = ex.Evaluate(scope);
-                    if (e is LiteralExpression le && le.Value.TypeId == LiteralTypeId.String)
-                        return (string)le.Value.Value!;
-                    throw new ScriptException($"Line {ex.Token.Line + 1}. Cannot convert expression to string.");
-                }
-                case LiteralTypeId.Bool:
-                    return ex.EvaluateToBool(scope);
-                default: throw new NotImplementedException($"Expression conversion to {nameof(literalTypeId)} '{literalTypeId}' not implemented.");
-            }
+                NumberExpression number => number.Value,
+                LiteralExpression literal => literal.Value.Value,
+                ArrayExpression array => array.Value.ConvertAll(element => element.ToOutput(scope)),
+                _ => throw new ScriptException(
+                    evaluated.Token.AtLine($"Expression type {evaluated.GetType().Name} not handled.")),
+            };
         }
 
         public static void InitializeScopeArguments(this Scope scope, object[]? args)
@@ -139,11 +159,6 @@ namespace Rillium.Script
             throw new ArgumentException($"Argument type of '{arg.GetType().Name}' not supported.");
         }
 
-        public static ArraySummaryId GetArraySummaryId(this Token token)
-        {
-            return (ArraySummaryId)Enum.Parse(typeof(ArraySummaryId), token.Value);
-        }
-
         public static void ShouldNotBeNull(
             [NotNull] this object? value, [CallerArgumentExpression(nameof(value))] string? paramName = null)
         {
@@ -151,15 +166,6 @@ namespace Rillium.Script
             {
                 throw new NullReferenceException($"'{paramName}' should not be null.");
             }
-        }
-
-        private static bool IsTrue(object? value)
-        {
-            if (value == null) { return false; }
-            if (value is bool b) { return b; }
-            if (value is double d) { return d != 0; }
-
-            throw new ScriptException($"Could not evaluate bool from '{value}'.");
         }
     }
 }

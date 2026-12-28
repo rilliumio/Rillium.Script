@@ -24,6 +24,6 @@ namespace Rillium.Script.Test
                  Assert.ThrowsException<T>(() => expression.Evaluate(scope)).Message);
 
         public static void ShouldThrowWithMessage<T>(this Expression expression, string expectedExceptionMessage) where T : Exception =>
-            ShouldThrowWithMessage<T>(expression, scope: new Scope(new FunctionTable()), expectedExceptionMessage);
+            ShouldThrowWithMessage<T>(expression, scope: new Scope(FunctionTable.Default), expectedExceptionMessage);
     }
 }

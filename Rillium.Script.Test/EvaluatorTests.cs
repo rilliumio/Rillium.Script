@@ -27,7 +27,7 @@ namespace Rillium.Script.Test
         [TestMethod]
         public void CompileSyntaxErrorThrows()
         {
-            Assert.ThrowsException<InvalidOperationException>(
+            Assert.ThrowsException<SyntaxException>(
                 () => Evaluator.Compile("var = ;"));
         }
 

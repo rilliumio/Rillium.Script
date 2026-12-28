@@ -12,14 +12,13 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        dotnet-version: ["8.0.x"]
 
     steps:
       - uses: actions/checkout@v3
 
+      # Release branches set the package version, for example release/2.0.0.
       - name: Get Build Version
+        if: startsWith(github.ref, 'refs/heads/release')
         run: |
           Import-Module .\build\GetBuildVersion.psm1
           Write-Host $Env:GITHUB_REF
@@ -30,17 +29,22 @@ jobs:
       - name: Setup dotnet
         uses: actions/setup-dotnet@v3
         with:
-          dotnet-version: ${{ matrix.dotnet-version }}
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Install dependencies
         run: dotnet restore
 
       - name: Build
-        run: dotnet build --configuration Release --no-restore
+        run: dotnet build --configuration Release --no-restore ${BUILD_VERSION:+-p:Version=$BUILD_VERSION}
 
-      - name: Test
+      - name: Test (.NET 11)
+        run: dotnet test -f net11.0 --configuration Release --no-build --verbosity normal
+
+      - name: Test (.NET 10) with coverage
         run: |
-          dotnet test -f net8.0 --configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage" --logger trx --results-directory coverage
+          dotnet test -f net10.0 --configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage" --logger trx --results-directory coverage
 
       - name: Code Coverage Summary
         uses: irongut/CodeCoverageSummary@v1.3.0
@@ -51,7 +55,7 @@ jobs:
           format: "markdown"
           output: "both"
           thresholds: "95 60"
-          framework: "net8.0"
+          framework: "net10.0"
 
       - name: Add Coverage PR Comment
         uses: marocchino/sticky-pull-request-comment@v2
@@ -65,4 +69,4 @@ jobs:
 
       - name: Publish
         if: startsWith(github.ref, 'refs/heads/release')
-        run: dotnet nuget push **/*.nupkg -Source 'https://api.nuget.org/v3/index.json' -ApiKey ${{ secrets.NUGET_API_KEY }} --skip-duplicate
+        run: dotnet nuget push **/*.nupkg --source 'https://api.nuget.org/v3/index.json' --api-key ${{ secrets.NUGET_API_KEY }} --skip-duplicate

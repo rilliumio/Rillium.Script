@@ -1,5 +1,3 @@
-using Rillium.Script.Exceptions;
-
 namespace Rillium.Script.Expressions
 {
     internal class BinaryExpression : Expression
@@ -19,6 +17,8 @@ namespace Rillium.Script.Expressions
 
         public override Expression Evaluate(Scope scope)
         {
+            // Long chains such as 1 + 1 + 1 are not nested, but are evaluated recursively.
+            ScriptLimits.CheckStack(this.Token);
             var left = this.Left.Evaluate(scope);
             var right = this.Right.Evaluate(scope);
             return this.EvaluateCore(left, right, scope);
@@ -26,6 +26,7 @@ namespace Rillium.Script.Expressions
 
         public override async Task<Expression> EvaluateAsync(Scope scope)
         {
+            ScriptLimits.CheckStack(this.Token);
             var left = await this.Left.EvaluateAsync(scope);
             var right = await this.Right.EvaluateAsync(scope);
             return this.EvaluateCore(left, right, scope);
@@ -33,6 +34,9 @@ namespace Rillium.Script.Expressions
 
         private Expression EvaluateCore(Expression left, Expression right, Scope scope)
         {
+            left.ShouldHaveValue(this.Token, scope);
+            right.ShouldHaveValue(this.Token, scope);
+
             if (left is NumberExpression leftNumberExpression)
             {
                 if (right is NumberExpression rightNumberExpression)
@@ -42,23 +46,9 @@ namespace Rillium.Script.Expressions
 
                 if (right is LiteralExpression rightLiteralExpression)
                 {
-                    rightLiteralExpression.ShouldNotBeUnassigned();
-
                     var v = leftNumberExpression.Value + (rightLiteralExpression.Value?.Value as string);
                     return this.Token.BuildLiteralExpression(LiteralTypeId.String, v);
                 }
-            }
-
-            if (left is IdentifierExpression leftIdentifierExpression)
-            {
-                if (scope.TryGet(leftIdentifierExpression.Name, out var leftScopeExpression) && leftScopeExpression is LiteralExpression le)
-                {
-                    le.ShouldNotBeUnassigned();
-                }
-
-                throw new BadNameException(
-                    $"Line {this.Token.Line + 1}. " +
-                    $"{string.Format(Constants.ExceptionMessages.NameDoesNotExist, leftIdentifierExpression.Name)}");
             }
 
             if (left is LiteralExpression ll)
@@ -101,7 +91,7 @@ namespace Rillium.Script.Expressions
                 }
             }
 
-            throw new ScriptException($"Line {this.Token.Line + 1}. Invalid binary expression.");
+            throw new ScriptException(this.Token.AtLine("Invalid binary expression."));
         }
 
         private NumberExpression Eval(NumberExpression ll, NumberExpression lr) =>
@@ -121,8 +111,7 @@ namespace Rillium.Script.Expressions
             TokenId.GreaterEqual => l >= r ? 1 : 0,
             TokenId.Percent => l % r,
             _ => throw new ScriptException(
-                       $"Line: {this.Token.Line + 1}. Invalid binary operator " +
-                       $"'{this.Token.Id}'."),
+                this.Token.AtLine($"Invalid binary operator '{this.Token.Id}'.")),
         };
     }
 }

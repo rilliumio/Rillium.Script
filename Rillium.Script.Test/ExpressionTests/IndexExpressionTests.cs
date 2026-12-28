@@ -14,7 +14,7 @@ namespace Rillium.Script.Test.ExpressionTests
             var arrayVariableToken = new Token(TokenId.Identifier, "x", 0);
             var literalValueToken = new Token(TokenId.Number, "1", 0);
             var unexpectedIndexingToken = new Token(TokenId.String, "foo", 0);
-            var scope = new Scope(new FunctionTable());
+            var scope = new Scope(FunctionTable.Default);
 
             var ex = new ArrayExpression(
                   arrayVariableToken,

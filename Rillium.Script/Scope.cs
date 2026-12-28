@@ -8,9 +8,12 @@ namespace Rillium.Script
         private readonly FunctionTable functions;
         private readonly IDictionary<string, object?> store = new Dictionary<string, object?>();
 
-        public Scope(FunctionTable functions)
+        public ScriptLimits Limits { get; }
+
+        public Scope(FunctionTable functions, ScriptLimits? limits = null)
         {
             this.functions = functions;
+            this.Limits = limits ?? ScriptLimits.Default;
         }
 
         public bool HasVariable(string name) => this.store.ContainsKey(name);
@@ -19,27 +22,17 @@ namespace Rillium.Script
         {
             if (this.TryGet(token.Value, out var value))
             {
-                if (value is NumberExpression ne && token.PreToken != null)
+                if (value is NumberExpression ne && token.PreToken is TokenId preToken)
                 {
-                    if (token.PreToken == TokenId.MinusMinus)
-                    {
-                        ne.Decrement();
-                    }
-
-                    if (token.PreToken == TokenId.PlusPlus)
-                    {
-                        ne.Increment();
-                    }
-
-                    return ne;
+                    NumberExpression updated = ne.Step(preToken);
+                    this.Set(token.Value, updated);
+                    return updated;
                 }
 
                 return value;
             }
 
-            throw new BadNameException(
-                $"Line {token.Line + 1}. " +
-                $"{string.Format(Constants.ExceptionMessages.NameDoesNotExist, token.Value)}");
+            throw token.NameDoesNotExist();
         }
 
         public bool TryGet(string key, out object? value) =>
@@ -48,7 +41,7 @@ namespace Rillium.Script
         public void Set(string key, object? value) =>
             this.store[key] = value;
 
-        public FunctionInfo GetFunction(string name, int argumentCount) =>
-            this.functions.GetFunction(name, argumentCount);
+        public FunctionInfo GetFunction(Token token, int argumentCount) =>
+            this.functions.GetFunction(token, argumentCount);
     }
 }

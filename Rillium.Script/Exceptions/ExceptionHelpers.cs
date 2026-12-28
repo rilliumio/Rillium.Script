@@ -1,25 +1,20 @@
-﻿using System.Diagnostics.CodeAnalysis;
 using Rillium.Script.Exceptions;
 
 namespace Rillium.Script
 {
     internal static class ExceptionHelpers
     {
-        [DoesNotReturn]
-        public static void ThrowScriptException<T>(this Token token, string message)
-            where T : Exception
-        {
-            var m = MessageWithLineNumber(message, token.Line);
+        public static string AtLine(this Token token, string message) => AtLine(token.Line, message);
 
-            if (typeof(T) == typeof(BadNameException))
-            {
-                throw new BadNameException(m);
-            }
+        /// <summary>
+        ///     Prefixes a message with the one based number of a zero based line.
+        /// </summary>
+        public static string AtLine(int line, string message) => $"Line {line + 1}. {message}";
 
-            throw new ScriptException(m);
-        }
+        public static BadNameException NameDoesNotExist(this Token token) =>
+            token.NameDoesNotExist(token.Value);
 
-        private static string MessageWithLineNumber(string message, int lineNumber) =>
-            $"Line {lineNumber + 1}. {message}";
+        public static BadNameException NameDoesNotExist(this Token token, string? name) =>
+            new(token.AtLine(string.Format(Constants.ExceptionMessages.NameDoesNotExist, name)));
     }
 }
