@@ -88,7 +88,7 @@ namespace Rillium.Script.Expressions
                 }
             }
 
-            throw new ScriptException($"Line {this.Token.Line + 1}. Invalid binary expression.");
+            throw new ScriptException(this.Token.AtLine("Invalid binary expression."));
         }
 
         private NumberExpression Eval(NumberExpression ll, NumberExpression lr) =>
@@ -108,8 +108,7 @@ namespace Rillium.Script.Expressions
             TokenId.GreaterEqual => l >= r ? 1 : 0,
             TokenId.Percent => l % r,
             _ => throw new ScriptException(
-                       $"Line: {this.Token.Line + 1}. Invalid binary operator " +
-                       $"'{this.Token.Id}'."),
+                this.Token.AtLine($"Invalid binary operator '{this.Token.Id}'.")),
         };
     }
 }

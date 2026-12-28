@@ -12,7 +12,7 @@ namespace Rillium.Script.Test.StatementTests
             var token = new Token(TokenId.String, "x", 0);
             var value = token.BuildLiteralExpression();
 
-            Assert.AreSame(value, new ReturnStatement(value).Execute(new Scope(new FunctionTable())));
+            Assert.AreSame(value, new ReturnStatement(value).Execute(new Scope(FunctionTable.Default)));
         }
     }
 }

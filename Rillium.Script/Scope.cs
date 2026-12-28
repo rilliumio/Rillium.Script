@@ -29,9 +29,7 @@ namespace Rillium.Script
                 return value;
             }
 
-            throw new BadNameException(
-                $"Line {token.Line + 1}. " +
-                $"{string.Format(Constants.ExceptionMessages.NameDoesNotExist, token.Value)}");
+            throw token.NameDoesNotExist();
         }
 
         public bool TryGet(string key, out object? value) =>
@@ -40,7 +38,7 @@ namespace Rillium.Script
         public void Set(string key, object? value) =>
             this.store[key] = value;
 
-        public FunctionInfo GetFunction(string name, int argumentCount) =>
-            this.functions.GetFunction(name, argumentCount);
+        public FunctionInfo GetFunction(Token token, int argumentCount) =>
+            this.functions.GetFunction(token, argumentCount);
     }
 }

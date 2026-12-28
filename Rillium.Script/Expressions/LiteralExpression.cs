@@ -20,7 +20,7 @@
                     return this;
                 default:
                     throw new InvalidOperationException(
-                        $"Line {this.Token.Line + 1}. Could not evaluate literal expression with value type '{this.Value.TypeId}'.");
+                        this.Token.AtLine($"Could not evaluate literal expression with value type '{this.Value.TypeId}'."));
             }
         }
 
@@ -28,7 +28,8 @@
         {
             if (this.Value.TypeId == LiteralTypeId.UnAssigned)
             {
-                this.Token.ThrowScriptException<ScriptException>(string.Format(Constants.ExceptionMessages.UnassignedLocalVariable, this.Token.Value));
+                throw new ScriptException(this.Token.AtLine(
+                    string.Format(Constants.ExceptionMessages.UnassignedLocalVariable, this.Token.Value)));
             }
         }
     }

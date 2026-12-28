@@ -37,5 +37,32 @@ namespace Rillium.Script.Test
         public void ResultsWorkInExpressions() =>
             Assert.AreEqual(3, Evaluator.Evaluate<int>(
                 "if (flag()) { text() == 'hi' ? money() * 2 : 0; }", Options));
+
+        [TestMethod]
+        public void NumericArgumentsAreCast()
+        {
+            ScriptOptions options = new ScriptOptions()
+                .AddFunction("asInt", (int value) => value)
+                .AddFunction("asLong", (long value) => value)
+                .AddFunction("asShort", (short value) => value)
+                .AddFunction("asByte", (byte value) => value)
+                .AddFunction("asFloat", (float value) => value)
+                .AddFunction("asDecimal", (decimal value, int digits) => Math.Round(value, digits));
+
+            Assert.AreEqual(4, Evaluator.Evaluate<int>(
+                "asInt(1.9) + asLong(1.9) + asShort(1.9) + asByte(1.9);", options));
+            Assert.AreEqual(1.5, Evaluator.Evaluate<double>("asFloat(1.5);", options));
+            Assert.AreEqual(1.3m, Evaluator.Evaluate<decimal>("asDecimal(1.26, 1);", options));
+        }
+
+        [TestMethod]
+        public void NullStringCanBePassedToFunction()
+        {
+            ScriptOptions options = new ScriptOptions()
+                .AddFunction("nothing", () => (string)null!)
+                .AddFunction("isNull", (string value) => value == null);
+
+            Assert.AreEqual(true, Evaluator.Evaluate<bool>("isNull(nothing());", options));
+        }
     }
 }

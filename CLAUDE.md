@@ -22,15 +22,15 @@ No separate lint command — style is enforced via `.editorconfig` in `Rillium.S
 
 Rillium.Script is a runtime scripting engine with C#-like syntax. It follows a classic **Lexer → Parser → AST → Evaluator** pipeline:
 
-1. **`Evaluator`** (static, only public API) — Entry point. `Evaluate<T>()` returns a typed result; `Run()` returns output + console text. Passes `args` parameter array into scope as the `args` variable.
+1. **`Evaluator`** (static) — Entry point. `Compile()` returns a reusable `CompiledScript`. `Evaluate<T>()` returns a typed result; `Run()` returns output + console text (always empty, scripts cannot write to the console). Passes `args` parameter array into scope as the `args` variable.
 
 2. **`Lexer`** (internal) — Tokenizes source into `Token` objects. Tracks line numbers for error reporting. Supports `//` and `/* */` comments.
 
-3. **`Parser`** (internal) — Recursive descent parser. Consumes tokens, builds and immediately evaluates AST nodes. Uses `Scope` for variable storage and `FunctionTable` for callable functions.
+3. **`Parser`** (internal) — Recursive descent parser. Consumes tokens and builds statements; nothing is evaluated while parsing. Binary operators use precedence climbing (`ParseBinaryExpression`). Statements must be separated by `;`, optional after the last one of a script or block.
 
 4. **`Scope`** (internal) — Flat `Dictionary<string, object?>` variable store. The special key `__return__` holds the implicit return value (last expression result).
 
-5. **`FunctionTable`** (internal) — Registry of built-in functions. Pre-populated with all `System.Math` methods via `FunctionHelpers.DefaultFunctions()`. Supports overloads keyed by argument count.
+5. **`FunctionTable`** (internal) — Immutable registry of callable functions. `FunctionTable.Default` holds the `System.Math` methods from `FunctionHelpers.DefaultFunctions()` and is shared by all scripts; custom functions from `ScriptOptions` are layered on top. Supports overloads keyed by argument count.
 
 ### AST Nodes
 

@@ -8,21 +8,20 @@ namespace Rillium.Script
     /// </summary>
     internal class Lexer
     {
-        private readonly string _input;
+        private readonly string input;
+        private readonly FunctionTable functions;
         private int position;
         private int lineNumber;
-        private readonly ISet<string> functionNames;
 
         /// <summary>
         ///     Initialize.
         /// </summary>
         /// <param name="input">The input script.</param>
-        /// <param name="functionNames">Function names.</param>
-        public Lexer(string input, ISet<string> functionNames)
+        /// <param name="functions">The functions available to the script.</param>
+        public Lexer(string input, FunctionTable functions)
         {
-            this._input = input;
-            this.position = 0;
-            this.functionNames = functionNames;
+            this.input = input;
+            this.functions = functions;
         }
 
         /// <summary>
@@ -31,276 +30,144 @@ namespace Rillium.Script
         /// <returns>The next token.</returns>
         public Token NextToken()
         {
-            while (this.position < this._input.Length)
-            {
-                var currentChar = this._input[this.position];
+            this.SkipWhitespaceAndComments();
+            if (this.position >= this.input.Length) { return this.CreateToken(TokenId.Eof, string.Empty); }
 
-                // Whitespace
-                if (char.IsWhiteSpace(currentChar))
-                {
-                    if (currentChar == '\n') { this.lineNumber++; }
-                    this.ConsumeChar();
-                    continue;
-                }
+            var currentChar = this.input[this.position];
+            if (char.IsDigit(currentChar)) { return this.CreateToken(TokenId.Number, this.ConsumeNumber()); }
+            if (char.IsLetter(currentChar)) { return this.ConsumeWord(); }
 
-                // Operators and delimiters
-                if (currentChar == '+')
-                {
-                    this.ConsumeChar();
-                    if (this.TryConsume('+'))
-                    {
-                        return new Token(TokenId.PlusPlus, "++", this.lineNumber);
-                    }
-
-                    return new Token(TokenId.Plus, "+", this.lineNumber);
-                }
-                if (currentChar == '-')
-                {
-                    this.ConsumeChar();
-                    if (this.TryConsume('-'))
-                    {
-                        return new Token(TokenId.MinusMinus, "--", this.lineNumber);
-                    }
-
-                    return new Token(TokenId.Minus, "-", this.lineNumber);
-                }
-                if (currentChar == '*')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.Star, "*", this.lineNumber);
-                }
-                if (currentChar == '/')
-                {
-                    this.ConsumeChar();
-
-                    if (this.TryConsume('/'))
-                    {
-                        this.ConsumeComment();
-                        return this.NextToken();
-                    }
-
-                    if (this.TryConsume('*'))
-                    {
-                        this.ConsumeBlockComment();
-                        return this.NextToken();
-                    }
-
-                    return new Token(TokenId.Slash, "/", this.lineNumber);
-                }
-
-                if (currentChar == '(')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.LeftParen, "(", this.lineNumber);
-                }
-                if (currentChar == ')')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.RightParen, ")", this.lineNumber);
-                }
-                if (currentChar == '{')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.LeftBrace, "{", this.lineNumber);
-                }
-                if (currentChar == '}')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.RightBrace, "}", this.lineNumber);
-                }
-
-                if (currentChar == '[')
-                {
-                    this.ConsumeChar();
-                    if (this.IsNext(']'))
-                    {
-                        throw new SyntaxException($"Line {this.lineNumber + 1}. Value expected.");
-                    }
-
-                    return new Token(TokenId.LeftSquareBracket, "[", this.lineNumber);
-                }
-
-                if (currentChar == ']')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.RightSquareBracket, "]", this.lineNumber);
-                }
-
-                if (currentChar == ',')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.Comma, ",", this.lineNumber);
-                }
-
-                if (currentChar == ';')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.Semicolon, ";", this.lineNumber);
-                }
-
-                if (currentChar == '?')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.Question, "?", this.lineNumber);
-                }
-
-                if (currentChar == ':')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.Colon, ":", this.lineNumber);
-                }
-
-                if (currentChar == '=')
-                {
-                    this.ConsumeChar();
-                    if (this.TryConsume('='))
-                    {
-                        return new Token(TokenId.EqualEqual, "==", this.lineNumber);
-                    }
-
-                    return new Token(TokenId.Equal, "=", this.lineNumber);
-                }
-
-                if (currentChar == '>')
-                {
-                    this.ConsumeChar();
-                    if (this.TryConsume('='))
-                    {
-                        return new Token(TokenId.GreaterEqual, ">=", this.lineNumber);
-                    }
-
-                    return new Token(TokenId.Greater, ">", this.lineNumber);
-                }
-
-                if (currentChar == '<')
-                {
-                    this.ConsumeChar();
-                    if (this.TryConsume('='))
-                    {
-                        return new Token(TokenId.LessEqual, "<=", this.lineNumber);
-                    }
-
-                    return new Token(TokenId.Less, "<", this.lineNumber);
-                }
-
-                if (currentChar == '!')
-                {
-                    this.ConsumeChar();
-                    if (this.TryConsume('='))
-                    {
-                        return new Token(TokenId.BangEqual, "!=", this.lineNumber);
-                    }
-
-                    return new Token(TokenId.Bang, "!", this.lineNumber);
-                }
-
-
-                if (currentChar == '.')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.Dot, ".", this.lineNumber);
-                }
-
-                if (currentChar == '%')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.Percent, "%", this.lineNumber);
-                }
-                // Numbers
-                if (char.IsDigit(currentChar))
-                {
-                    return new Token(TokenId.Number, this.ConsumeNumber(), this.lineNumber);
-                }
-
-                if (currentChar == '"' || currentChar == '\'')
-                {
-                    this.ConsumeChar();
-                    return new Token(TokenId.String, this.ConsumeString(currentChar), this.lineNumber);
-                }
-
-                // Identifiers
-                if (char.IsLetter(currentChar))
-                {
-                    var word = this.ConsumeIdentifier();
-                    if (word == "if") { return new Token(TokenId.If, null, this.lineNumber); }
-                    if (word == "else") { return new Token(TokenId.Else, null, this.lineNumber); }
-                    if (word == "for") { return new Token(TokenId.For, null, this.lineNumber); }
-                    if (word == "var") { return new Token(TokenId.Var, null, this.lineNumber); }
-                    if (word == "return") { return new Token(TokenId.Return, null, this.lineNumber); }
-                    if (word == "true") { return new Token(TokenId.True, null, this.lineNumber); }
-                    if (word == "false") { return new Token(TokenId.False, null, this.lineNumber); }
-
-                    if (this.functionNames.Contains(word))
-                    {
-                        return new Token(TokenId.Function, word, this.lineNumber);
-                    }
-
-                    return new Token(TokenId.Identifier, word, this.lineNumber);
-                }
-
-                // Invalid character
-                throw new SyntaxException($"Line {this.lineNumber + 1}. Invalid character '{currentChar}' at position {this.position}");
-            }
-
-            return new Token(TokenId.Eof, string.Empty, this.lineNumber);
-        }
-
-        private void ConsumeChar()
-        {
             this.position++;
+            switch (currentChar)
+            {
+                case '+': return this.OneOrTwo('+', TokenId.PlusPlus, "++", TokenId.Plus, "+");
+                case '-': return this.OneOrTwo('-', TokenId.MinusMinus, "--", TokenId.Minus, "-");
+                case '=': return this.OneOrTwo('=', TokenId.EqualEqual, "==", TokenId.Equal, "=");
+                case '>': return this.OneOrTwo('=', TokenId.GreaterEqual, ">=", TokenId.Greater, ">");
+                case '<': return this.OneOrTwo('=', TokenId.LessEqual, "<=", TokenId.Less, "<");
+                case '!': return this.OneOrTwo('=', TokenId.BangEqual, "!=", TokenId.Bang, "!");
+                case '*': return this.CreateToken(TokenId.Star, "*");
+                case '/': return this.CreateToken(TokenId.Slash, "/");
+                case '%': return this.CreateToken(TokenId.Percent, "%");
+                case '(': return this.CreateToken(TokenId.LeftParen, "(");
+                case ')': return this.CreateToken(TokenId.RightParen, ")");
+                case '{': return this.CreateToken(TokenId.LeftBrace, "{");
+                case '}': return this.CreateToken(TokenId.RightBrace, "}");
+                case '[' when this.IsAt(']'): throw new SyntaxException(this.AtLine("Value expected."));
+                case '[': return this.CreateToken(TokenId.LeftSquareBracket, "[");
+                case ']': return this.CreateToken(TokenId.RightSquareBracket, "]");
+                case ',': return this.CreateToken(TokenId.Comma, ",");
+                case ';': return this.CreateToken(TokenId.Semicolon, ";");
+                case '?': return this.CreateToken(TokenId.Question, "?");
+                case ':': return this.CreateToken(TokenId.Colon, ":");
+                case '.': return this.CreateToken(TokenId.Dot, ".");
+                case '"':
+                case '\'': return this.CreateToken(TokenId.String, this.ConsumeString(currentChar));
+                default:
+                    throw new SyntaxException(this.AtLine(
+                        $"Invalid character '{currentChar}' at position {this.position - 1}"));
+            }
         }
 
-        private bool IsNext(char expected) =>
-            this.position < this._input.Length && this._input[this.position] == expected;
+        private Token CreateToken(TokenId id, string? value) => new(id, value, this.lineNumber);
+
+        private Token OneOrTwo(char second, TokenId twoId, string two, TokenId oneId, string one) =>
+            this.TryConsume(second) ? this.CreateToken(twoId, two) : this.CreateToken(oneId, one);
+
+        private string AtLine(string message) => ExceptionHelpers.AtLine(this.lineNumber, message);
+
+        private bool IsAt(char expected, int offset = 0) =>
+            this.position + offset < this.input.Length && this.input[this.position + offset] == expected;
 
         private bool TryConsume(char expected)
         {
-            if (!this.IsNext(expected)) { return false; }
+            if (!this.IsAt(expected)) { return false; }
 
-            this.ConsumeChar();
+            this.position++;
             return true;
+        }
+
+        private void SkipWhitespaceAndComments()
+        {
+            while (this.position < this.input.Length)
+            {
+                if (char.IsWhiteSpace(this.input[this.position]))
+                {
+                    if (this.input[this.position++] == '\n') { this.lineNumber++; }
+                }
+                else if (this.IsAt('/') && this.IsAt('/', offset: 1))
+                {
+                    this.ConsumeComment();
+                }
+                else if (this.IsAt('/') && this.IsAt('*', offset: 1))
+                {
+                    this.position += 2;
+                    this.ConsumeBlockComment();
+                }
+                else
+                {
+                    return;
+                }
+            }
+        }
+
+        private Token ConsumeWord()
+        {
+            var word = this.ConsumeIdentifier();
+            return word switch
+            {
+                "if" => this.CreateToken(TokenId.If, null),
+                "else" => this.CreateToken(TokenId.Else, null),
+                "for" => this.CreateToken(TokenId.For, null),
+                "var" => this.CreateToken(TokenId.Var, null),
+                "return" => this.CreateToken(TokenId.Return, null),
+                "true" => this.CreateToken(TokenId.True, null),
+                "false" => this.CreateToken(TokenId.False, null),
+                _ => this.CreateToken(
+                    this.functions.Contains(word) ? TokenId.Function : TokenId.Identifier, word),
+            };
         }
 
         private string ConsumeNumber()
         {
             var start = this.position;
 
-            while (this.position < this._input.Length && (char.IsDigit(this._input[this.position]) || this._input[this.position] == '.'))
+            while (this.position < this.input.Length && (char.IsDigit(this.input[this.position]) || this.input[this.position] == '.'))
             {
                 this.position++;
             }
 
-            return this._input.Substring(start, this.position - start);
+            return this.input.Substring(start, this.position - start);
         }
 
         private string ConsumeIdentifier()
         {
             var start = this.position;
-            while (this.position < this._input.Length && (char.IsLetterOrDigit(this._input[this.position]) || this._input[this.position] == '_'))
+            while (this.position < this.input.Length && (char.IsLetterOrDigit(this.input[this.position]) || this.input[this.position] == '_'))
             {
                 this.position++;
             }
-            return this._input.Substring(start, this.position - start);
+            return this.input.Substring(start, this.position - start);
         }
 
         private string ConsumeString(char quote)
         {
             var start = this.position;
-            while (this.position < this._input.Length && this._input[this.position] != quote)
+            while (this.position < this.input.Length && this.input[this.position] != quote)
             {
                 this.position++;
             }
 
-            return (this.position < this._input.Length && this._input[this.position] == quote)
-                ? this._input[start..this.position++]
-                : throw new ScriptException($"Line {this.lineNumber + 1}. {quote} expected.");
+            return (this.position < this.input.Length && this.input[this.position] == quote)
+                ? this.input[start..this.position++]
+                : throw new ScriptException(this.AtLine($"{quote} expected."));
         }
 
         private void ConsumeComment()
         {
-            while (this.position < this._input.Length)
+            while (this.position < this.input.Length)
             {
-                if (this._input[this.position++] == '\n')
+                if (this.input[this.position++] == '\n')
                 {
                     this.lineNumber++;
                     return;
@@ -310,9 +177,9 @@ namespace Rillium.Script
 
         private void ConsumeBlockComment()
         {
-            while (this.position < this._input.Length)
+            while (this.position < this.input.Length)
             {
-                var character = this._input[this.position++];
+                var character = this.input[this.position++];
                 if (character == '\n') { this.lineNumber++; }
                 if (character == '*' && this.TryConsume('/')) { return; }
             }

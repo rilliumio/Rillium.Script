@@ -18,7 +18,7 @@
             if (e is not ArrayExpression ae)
             {
                 throw new ScriptException(
-                    $"Line {this.Token.Line + 1}. Expected array.");
+                    this.Token.AtLine("Expected array."));
             }
 
             switch (this.arraySummaryId)
@@ -38,7 +38,7 @@
                 case ArraySummaryId.Average:
                     return new NumberExpression(this.Token, this.GetList(ae, scope).Average());
 
-                default: throw new ScriptException($"Line {this.Token.Line + 1}. Invalid aggregate identifier '{this.arraySummaryId}'.");
+                default: throw new ScriptException(this.Token.AtLine($"Invalid aggregate identifier '{this.arraySummaryId}'."));
             }
         }
 
@@ -51,8 +51,7 @@
                 if (r is not NumberExpression ne)
                 {
                     throw new ScriptException(
-                        $"Line {this.Token.Line + 1}. Could not " +
-                        $"perform aggregate on non numeric array.");
+                        this.Token.AtLine("Could not perform aggregate on non numeric array."));
                 }
 
                 m.Add(ne.Value);

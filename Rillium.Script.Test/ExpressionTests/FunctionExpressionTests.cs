@@ -29,7 +29,6 @@ namespace Rillium.Script.Test.ExpressionTests
 
             var unexpectedExpressionType = new FunctionExpression(
                 functionToken,
-                functionToken.Value!,
                 new List<Expression>() { literalValueToken.BuildLiteralExpression() });
 
             unexpectedExpressionType.ShouldThrowWithMessage<ScriptException>(expectedMessage);

@@ -1,6 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using Rillium.Script.Exceptions;
 using Rillium.Script.Expressions;
 
 namespace Rillium.Script
@@ -65,7 +64,7 @@ namespace Rillium.Script
                 case LiteralTypeId.String:
                     return evaluated is LiteralExpression le && le.Value.TypeId == LiteralTypeId.String
                         ? (string)le.Value.Value!
-                        : throw new ScriptException($"Line {source.Line + 1}. Cannot convert expression to string.");
+                        : throw new ScriptException(source.AtLine("Cannot convert expression to string."));
                 case LiteralTypeId.Bool:
                     return evaluated.ConvertToBool(source, scope);
                 default: throw new NotImplementedException($"Expression conversion to {nameof(literalTypeId)} '{literalTypeId}' not implemented.");
@@ -94,8 +93,7 @@ namespace Rillium.Script
             // An identifier evaluates to itself when it has no usable value.
             if (evaluated is IdentifierExpression identifier && !scope.TryGet(identifier.Name, out value))
             {
-                source.ThrowScriptException<BadNameException>(
-                    string.Format(Constants.ExceptionMessages.NameDoesNotExist, identifier.Name));
+                throw source.NameDoesNotExist(identifier.Name);
             }
 
             if (value is LiteralExpression literal) { literal.ShouldNotBeUnassigned(); }
@@ -107,8 +105,8 @@ namespace Rillium.Script
             Expression evaluated, string typeName, Token source, Scope scope)
         {
             return evaluated.ShouldHaveValue(source, scope) is LiteralExpression le
-                ? new ScriptException($"Line {source.Line + 1}. Cannot convert type {le.Value.TypeId} to {typeName}.")
-                : new ScriptException($"Line {source.Line + 1}. Cannot convert expression to {typeName}.");
+                ? new ScriptException(source.AtLine($"Cannot convert type {le.Value.TypeId} to {typeName}."))
+                : new ScriptException(source.AtLine($"Cannot convert expression to {typeName}."));
         }
 
         /// <summary>
@@ -121,8 +119,7 @@ namespace Rillium.Script
                 LiteralExpression literal => literal.Value.Value,
                 ArrayExpression array => array.Value.ConvertAll(element => element.ToOutput(scope)),
                 _ => throw new ScriptException(
-                    $"Line {evaluated.Token.Line + 1}. " +
-                    $"Expression type {evaluated.GetType().Name} not handled."),
+                    evaluated.Token.AtLine($"Expression type {evaluated.GetType().Name} not handled.")),
             };
 
         public static void InitializeScopeArguments(this Scope scope, object[]? args)

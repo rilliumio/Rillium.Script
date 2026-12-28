@@ -1,5 +1,3 @@
-using Rillium.Script.Exceptions;
-
 namespace Rillium.Script.Expressions
 {
     internal class AssignmentExpression : Expression
@@ -12,33 +10,27 @@ namespace Rillium.Script.Expressions
             VariableExpression target, Expression value)
             : base(token)
         {
-            Target = target;
-            Value = value;
+            this.Target = target;
+            this.Value = value;
         }
 
         public override Expression Evaluate(Scope scope) => this;
 
-
         public void Set(Scope scope)
         {
-            if (!scope.HasVariable(Target.Name.Value))
-            {
-                Token.ThrowScriptException<BadNameException>(
-                    string.Format(Constants.ExceptionMessages.NameDoesNotExist, Target.Name.Value));
-            }
-
-            scope.Set(Target.Name.Value, Value.Evaluate(scope));
+            this.ShouldBeDeclared(scope);
+            scope.Set(this.Target.Name.Value, this.Value.Evaluate(scope));
         }
 
         public async Task SetAsync(Scope scope)
         {
-            if (!scope.HasVariable(Target.Name.Value))
-            {
-                Token.ThrowScriptException<BadNameException>(
-                    string.Format(Constants.ExceptionMessages.NameDoesNotExist, Target.Name.Value));
-            }
+            this.ShouldBeDeclared(scope);
+            scope.Set(this.Target.Name.Value, await this.Value.EvaluateAsync(scope));
+        }
 
-            scope.Set(Target.Name.Value, await Value.EvaluateAsync(scope));
+        private void ShouldBeDeclared(Scope scope)
+        {
+            if (!scope.HasVariable(this.Target.Name.Value)) { throw this.Target.Name.NameDoesNotExist(); }
         }
     }
 }

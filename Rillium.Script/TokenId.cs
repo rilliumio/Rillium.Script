@@ -16,8 +16,7 @@
         Identifier, String, Number, Function,
 
         // Keywords
-        And, Else, False, For, If, Nil, Or,
-        Print, Return, True, Var,
+        Else, False, For, If, Return, True, Var,
 
         // End of file
         Eof

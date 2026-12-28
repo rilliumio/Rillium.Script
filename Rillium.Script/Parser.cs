@@ -32,8 +32,8 @@ namespace Rillium.Script
         }
 
         private SyntaxException UnexpectedToken(string expected) =>
-            new($"Line {this.currentToken.Line + 1}. Invalid token '{this.currentToken.Id}' " +
-                $"found when expecting {expected}.");
+            new(this.currentToken.AtLine(
+                $"Invalid token '{this.currentToken.Id}' found when expecting {expected}."));
 
         private void EatSemiColons()
         {
@@ -97,7 +97,7 @@ namespace Rillium.Script
         {
             NumberExpression number => new NumberExpression(number.Token, -number.Value),
             LiteralExpression => throw new SyntaxException(
-                $"Line {minusToken.Line + 1}. Operator '-' cannot be applied to '{operand.Token.Id}'."),
+                minusToken.AtLine($"Operator '-' cannot be applied to '{operand.Token.Id}'.")),
             _ => new BinaryExpression(
                 new NumberExpression(minusToken, -1),
                 new Token(TokenId.Star, "*", minusToken.Line),
@@ -193,7 +193,7 @@ namespace Rillium.Script
 
             return double.TryParse(token.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
                 ? new NumberExpression(token, value)
-                : throw new SyntaxException($"Line {token.Line + 1}. Syntax error. Invalid number.");
+                : throw new SyntaxException(token.AtLine("Syntax error. Invalid number."));
         }
 
         private Expression ParseGroupingExpression()
@@ -295,7 +295,7 @@ namespace Rillium.Script
 
             this.Eat(TokenId.RightParen);
 
-            return new FunctionExpression(functionToken, functionToken.Value!, arguments);
+            return new FunctionExpression(functionToken, arguments);
         }
 
         private Expression ParseIdentifierExpression()
@@ -324,9 +324,7 @@ namespace Rillium.Script
 
                 case TokenId.LeftParen:
                     // The lexer only produces an identifier here when no such function is registered.
-                    token.ThrowScriptException<BadNameException>(
-                        string.Format(Constants.ExceptionMessages.NameDoesNotExist, token.Value));
-                    break;
+                    throw token.NameDoesNotExist();
             }
 
             var nextTokenId = this.currentToken.Id;
@@ -346,7 +344,7 @@ namespace Rillium.Script
             if (!Enum.TryParse(memberToken.Value, out ArraySummaryId arraySummaryId))
             {
                 throw new SyntaxException(
-                    $"Line {memberToken.Line + 1}. Unknown array member '{memberToken.Value}'.");
+                    memberToken.AtLine($"Unknown array member '{memberToken.Value}'."));
             }
 
             if (arraySummaryId != ArraySummaryId.Length)

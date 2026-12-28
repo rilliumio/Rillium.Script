@@ -137,7 +137,7 @@ namespace Rillium.Script.Test
         [TestMethod]
         public void ArrayAggregateExpressionTests6()
         {
-            var expectedMessage = "Cannot apply indexing with [] on variable 'x' of type 'Identifier'. Line number: 1.";
+            var expectedMessage = "Line 2. Cannot apply indexing with [] on variable 'x' of type 'Identifier'.";
             var source = @"var x = 2;
                            var i = x[1];
                            return i;";

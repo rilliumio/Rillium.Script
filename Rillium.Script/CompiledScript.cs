@@ -15,62 +15,46 @@ namespace Rillium.Script
             this.functions = functions;
         }
 
-        public T? Evaluate<T>(params object[]? args)
-        {
-            var (result, console) = this.Run(args);
-            return ConvertResult<T>(result);
-        }
+        public T? Evaluate<T>(params object[]? args) =>
+            ConvertResult<T>(this.Execute(args));
 
-        public async Task<T?> EvaluateAsync<T>(params object[]? args)
-        {
-            var (result, console) = await this.RunAsync(args);
-            return ConvertResult<T>(result);
-        }
+        public async Task<T?> EvaluateAsync<T>(params object[]? args) =>
+            ConvertResult<T>(await this.ExecuteAsync(args));
 
-        public (object? output, string console) Run(params object[]? args)
-        {
-            using var memoryStream = new MemoryStream();
-            using var streamWriter = new StreamWriter(memoryStream);
+        /// <summary>
+        ///     Runs the script. Scripts cannot write to the console, so its text is always empty.
+        /// </summary>
+        public (object? output, string console) Run(params object[]? args) =>
+            (this.Execute(args), string.Empty);
 
-            var output = this.Run(streamWriter, args);
-
-            memoryStream.Seek(0, SeekOrigin.Begin);
-
-            using var streamReader = new StreamReader(memoryStream);
-
-            return (output, streamReader.ReadToEnd());
-        }
-
-        public async Task<(object? output, string console)> RunAsync(params object[]? args)
-        {
-            using var memoryStream = new MemoryStream();
-            using var streamWriter = new StreamWriter(memoryStream);
-
-            var output = await this.RunAsync(streamWriter, args);
-
-            memoryStream.Seek(0, SeekOrigin.Begin);
-
-            using var streamReader = new StreamReader(memoryStream);
-
-            return (output, streamReader.ReadToEnd());
-        }
+        /// <inheritdoc cref="Run(object[])"/>
+        public async Task<(object? output, string console)> RunAsync(params object[]? args) =>
+            (await this.ExecuteAsync(args), string.Empty);
 
         public object? Run(StreamWriter output, params object[]? args)
         {
-            var scope = this.CreateScope(args);
-            var returned = this.body.Execute(scope);
+            var result = this.Execute(args);
             output.Flush();
-
-            return GetOutput(returned, scope);
+            return result;
         }
 
         public async Task<object?> RunAsync(StreamWriter output, params object[]? args)
         {
-            var scope = this.CreateScope(args);
-            var returned = await this.body.ExecuteAsync(scope);
+            var result = await this.ExecuteAsync(args);
             output.Flush();
+            return result;
+        }
 
-            return GetOutput(returned, scope);
+        private object? Execute(object[]? args)
+        {
+            var scope = this.CreateScope(args);
+            return GetOutput(this.body.Execute(scope), scope);
+        }
+
+        private async Task<object?> ExecuteAsync(object[]? args)
+        {
+            var scope = this.CreateScope(args);
+            return GetOutput(await this.body.ExecuteAsync(scope), scope);
         }
 
         private Scope CreateScope(object[]? args)
@@ -123,15 +107,9 @@ namespace Rillium.Script
                 return ConvertArray(list, type.GetElementType()!);
             }
 
-            if (element is double d)
+            if (element is double number && NumberConverter.Cast(number, type) is object converted)
             {
-                // Fractions are truncated.
-                if (type == typeof(int)) { return (int)d; }
-                if (type == typeof(long)) { return (long)d; }
-                if (type == typeof(short)) { return (short)d; }
-                if (type == typeof(byte)) { return (byte)d; }
-                if (type == typeof(float)) { return (float)d; }
-                if (type == typeof(decimal)) { return (decimal)d; }
+                return converted;
             }
 
             throw new ArgumentException(

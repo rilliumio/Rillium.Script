@@ -38,5 +38,9 @@ namespace Rillium.Script.Test
         public void NewLineAfterStarInBlockCommentIsCounted() =>
             TestHelpers.ShouldThrowWithMessage<BadNameException>(
                 "/*\n *\n */ b;", "Line 3. The name 'b' does not exist in the current context.");
+
+        [TestMethod]
+        public void ManyConsecutiveCommentsDoNotOverflowTheStack() =>
+            (string.Concat(Enumerable.Repeat("// x\n/* y */", 100_000)) + "5;").ShouldEvaluateEqual(5);
     }
 }
