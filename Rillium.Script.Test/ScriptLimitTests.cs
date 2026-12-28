@@ -49,14 +49,14 @@ namespace Rillium.Script.Test
 
         [DataTestMethod]
         [DynamicData(nameof(NestedScripts))]
-        public async Task RaisedLimitThrowsBeforeTheStackOverflows(
+        public void RaisedLimitThrowsBeforeTheStackOverflows(
             string prefix, string open, string center, string close)
         {
             ScriptOptions options = new ScriptOptions { MaxNestingDepth = int.MaxValue };
             string source = Nest(prefix, open, center, close, 100_000);
 
-            Assert.ThrowsException<ScriptLimitException>(() => Evaluator.Run(source, options));
-            await Assert.ThrowsExceptionAsync<ScriptLimitException>(() => Evaluator.RunAsync(source, options));
+            AssertThrowsOnSmallStack(() => Evaluator.Run(source, options));
+            AssertThrowsOnSmallStack(() => Evaluator.RunAsync(source, options).GetAwaiter().GetResult());
         }
 
         [TestMethod]
@@ -112,11 +112,28 @@ namespace Rillium.Script.Test
         }
 
         [TestMethod]
-        public async Task ExtremelyLongChainsThrowBeforeTheStackOverflows()
+        public void ExtremelyLongChainsThrowBeforeTheStackOverflows()
         {
             string source = "1" + string.Concat(Enumerable.Repeat(" + 1", 200_000));
-            Assert.ThrowsException<ScriptLimitException>(() => Evaluator.Run(source));
-            await Assert.ThrowsExceptionAsync<ScriptLimitException>(() => Evaluator.RunAsync(source));
+            AssertThrowsOnSmallStack(() => Evaluator.Run(source));
+            AssertThrowsOnSmallStack(() => Evaluator.RunAsync(source).GetAwaiter().GetResult());
+        }
+
+        // The default stack size depends on the operating system, and a large stack can run these scripts.
+        private static void AssertThrowsOnSmallStack(Action action)
+        {
+            Exception? thrown = null;
+            Thread thread = new Thread(
+                () =>
+                {
+                    try { action(); }
+                    catch (Exception exception) { thrown = exception; }
+                },
+                maxStackSize: 512 * 1024);
+            thread.Start();
+            thread.Join();
+
+            Assert.IsInstanceOfType<ScriptLimitException>(thrown);
         }
 
         private static string Nest(string prefix, string open, string center, string close, int depth) =>
