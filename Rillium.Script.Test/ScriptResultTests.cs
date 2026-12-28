@@ -121,5 +121,30 @@ namespace Rillium.Script.Test
         public void ReturningMissingVariableThrows() =>
             TestHelpers.ShouldThrowWithMessage<BadNameException>(
                 "return (missing);", "Line 1. The name 'missing' does not exist in the current context.");
+
+        [TestMethod]
+        public void DecimalResultsHaveNoBinaryError()
+        {
+            Assert.AreEqual("1.3", Text(Evaluator.Evaluate<decimal>("1.3;")));
+            Assert.AreEqual("0.3", Text(Evaluator.Evaluate<decimal>("0.1 + 0.2;")));
+            Assert.AreEqual("-1234567.89", Text(Evaluator.Evaluate<decimal>("-1234567.89;")));
+            Assert.AreEqual("0", Text(Evaluator.Evaluate<decimal>("0;")));
+            Assert.AreEqual("100", Text(Evaluator.Evaluate<decimal>("100;")));
+            Assert.AreEqual("1.3", Text(Evaluator.Evaluate<decimal[]>("[1.3];")![0]));
+
+            ScriptOptions options = new ScriptOptions()
+                .AddFunction("text", (decimal value) => Text(value));
+            Assert.AreEqual("1.3", Evaluator.Evaluate<string>("text(1.3);", options));
+        }
+
+        [DataTestMethod]
+        [DataRow("1 / 0;")]
+        [DataRow("0 / 0;")]
+        [DataRow("Pow(10, 30);")]
+        public void DecimalResultOutOfRangeThrows(string source) =>
+            Assert.ThrowsException<OverflowException>(() => Evaluator.Evaluate<decimal>(source));
+
+        private static string Text(decimal value) =>
+            value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 }

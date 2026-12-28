@@ -81,6 +81,7 @@ namespace Rillium.Script
             {
                 null => throw new ArgumentException($"Could not convert null output to type '{typeT.Name}'"),
                 List<object?> list when typeT.IsArray => (T)(object)ConvertArray(list, typeT.GetElementType()!),
+                double number when typeT == typeof(decimal) => (T)NumberConverter.Cast(number, typeT)!,
                 IConvertible => (T)Convert.ChangeType(result, typeT, CultureInfo.InvariantCulture),
                 _ => throw new ArgumentException(
                     $"Could not convert output type '{result.GetType().Name}' to type '{typeT.Name}'"),

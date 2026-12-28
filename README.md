@@ -22,6 +22,10 @@ double c = Evaluator.Evaluate<double>("Log(1.5)");         // 0.4054651081081644
 
 Try it out: https://dotnetfiddle.net/KfzpMV
 
+## Supported Versions
+
+Rillium.Script 2.0 requires .NET 10 or later and is tested on .NET 10 and .NET 11. For older .NET versions, use Rillium.Script 1.0.4.
+
 ## Custom Functions
 
 Register your own functions.

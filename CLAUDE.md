@@ -15,8 +15,8 @@ No separate lint command — style is enforced via `.editorconfig` in `Rillium.S
 
 ## Project Structure
 
-- **Rillium.Script/** — Main library (NuGet package), multi-targets `net6.0` and `net8.0`
-- **Rillium.Script.Test/** — MSTest unit tests (has `InternalsVisibleTo` access)
+- **Rillium.Script/** — Main library (NuGet package), targets `net10.0` only, which also runs on later versions. It has no package dependencies or framework-specific code, so more targets are not needed
+- **Rillium.Script.Test/** — MSTest unit tests for `net10.0` and `net11.0` (has `InternalsVisibleTo` access)
 
 ## Architecture
 
