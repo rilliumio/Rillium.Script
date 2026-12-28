@@ -15,6 +15,7 @@ namespace Rillium.Script.Expressions
 
         public override Expression Evaluate(Scope scope)
         {
+            ScriptLimits.CheckStack(this.Token);
             var f = scope.GetFunction(this.Token, this.Arguments.Count);
 
             if (f.Function == null)
@@ -34,6 +35,7 @@ namespace Rillium.Script.Expressions
 
         public override async Task<Expression> EvaluateAsync(Scope scope)
         {
+            ScriptLimits.CheckStack(this.Token);
             var f = scope.GetFunction(this.Token, this.Arguments.Count);
 
             var values = new object[this.Arguments.Count];

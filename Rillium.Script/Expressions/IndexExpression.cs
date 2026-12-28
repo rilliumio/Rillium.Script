@@ -15,11 +15,17 @@
             this.indexExpression = indexExpression;
         }
 
-        public override Expression Evaluate(Scope scope) =>
-            this.GetElement(this.indexExpression.Evaluate(scope), scope);
+        public override Expression Evaluate(Scope scope)
+        {
+            ScriptLimits.CheckStack(this.Token);
+            return this.GetElement(this.indexExpression.Evaluate(scope), scope);
+        }
 
-        public override async Task<Expression> EvaluateAsync(Scope scope) =>
-            this.GetElement(await this.indexExpression.EvaluateAsync(scope), scope);
+        public override async Task<Expression> EvaluateAsync(Scope scope)
+        {
+            ScriptLimits.CheckStack(this.Token);
+            return this.GetElement(await this.indexExpression.EvaluateAsync(scope), scope);
+        }
 
         private Expression GetElement(Expression evaluatedIndex, Scope scope)
         {

@@ -8,9 +8,12 @@ namespace Rillium.Script
         private readonly FunctionTable functions;
         private readonly IDictionary<string, object?> store = new Dictionary<string, object?>();
 
-        public Scope(FunctionTable functions)
+        public ScriptLimits Limits { get; }
+
+        public Scope(FunctionTable functions, ScriptLimits? limits = null)
         {
             this.functions = functions;
+            this.Limits = limits ?? ScriptLimits.Default;
         }
 
         public bool HasVariable(string name) => this.store.ContainsKey(name);

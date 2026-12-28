@@ -13,6 +13,8 @@ namespace Rillium.Script.Statements
 
         public override Expression? Execute(Scope scope)
         {
+            ScriptLimits.CheckStack();
+
             foreach (var statement in this.Statements)
             {
                 if (statement.Execute(scope) is Expression returned) { return returned; }
@@ -23,6 +25,8 @@ namespace Rillium.Script.Statements
 
         public override async Task<Expression?> ExecuteAsync(Scope scope)
         {
+            ScriptLimits.CheckStack();
+
             foreach (var statement in this.Statements)
             {
                 if (await statement.ExecuteAsync(scope) is Expression returned) { return returned; }

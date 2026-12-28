@@ -8,12 +8,15 @@ namespace Rillium.Script
     internal class Parser
     {
         private readonly Lexer lexer;
+        private readonly ScriptLimits limits;
 
         private Token currentToken;
+        private int depth;
 
-        public Parser(Lexer lexer)
+        public Parser(Lexer lexer, ScriptLimits limits)
         {
             this.lexer = lexer;
+            this.limits = limits;
             this.currentToken = lexer.NextToken();
         }
 
@@ -43,7 +46,25 @@ namespace Rillium.Script
             }
         }
 
+        // Not decreased when parsing fails, because a parser is not used after an error.
+        private void EnterNesting()
+        {
+            this.limits.CheckNestingDepth(this.depth, this.currentToken);
+            ScriptLimits.CheckStack(this.currentToken);
+            this.depth++;
+        }
+
+        private void ExitNesting() => this.depth--;
+
         private Expression ParseExpression()
+        {
+            this.EnterNesting();
+            var expression = this.ParseConditionalExpression();
+            this.ExitNesting();
+            return expression;
+        }
+
+        private Expression ParseConditionalExpression()
         {
             var condition = this.ParseBinaryExpression(minimumPrecedence: 1);
             if (this.currentToken.Id != TokenId.Question) { return condition; }
@@ -90,7 +111,10 @@ namespace Rillium.Script
             if (this.currentToken.Id != TokenId.Minus) { return this.ParsePrimaryExpression(); }
 
             var minusToken = this.Eat(TokenId.Minus);
-            return Negate(minusToken, this.ParseUnaryExpression());
+            this.EnterNesting();
+            var operand = this.ParseUnaryExpression();
+            this.ExitNesting();
+            return Negate(minusToken, operand);
         }
 
         private static Expression Negate(Token minusToken, Expression operand) => operand switch
@@ -223,6 +247,7 @@ namespace Rillium.Script
         {
             var statements = new List<Statement>();
 
+            this.EnterNesting();
             this.Eat(TokenId.LeftBrace);
             this.EatSemiColons();
             while (this.currentToken.Id is not (TokenId.RightBrace or TokenId.Eof))
@@ -232,6 +257,7 @@ namespace Rillium.Script
             }
 
             this.Eat(TokenId.RightBrace);
+            this.ExitNesting();
 
             return new BlockStatement(statements);
         }

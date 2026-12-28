@@ -2,15 +2,16 @@ namespace Rillium.Script
 {
     public static class Evaluator
     {
-        public static CompiledScript Compile(string source) => Compile(source, FunctionTable.Default);
+        public static CompiledScript Compile(string source) =>
+            Compile(source, FunctionTable.Default, ScriptLimits.Default);
 
         public static CompiledScript Compile(string source, ScriptOptions options) =>
-            Compile(source, new FunctionTable(options.CustomFunctions));
+            Compile(source, new FunctionTable(options.CustomFunctions), options.Limits);
 
-        private static CompiledScript Compile(string source, FunctionTable functions)
+        private static CompiledScript Compile(string source, FunctionTable functions, ScriptLimits limits)
         {
-            var parser = new Parser(new Lexer(source, functions));
-            return new CompiledScript(parser.BuildStatements(), functions);
+            var parser = new Parser(new Lexer(source, functions), limits);
+            return new CompiledScript(parser.BuildStatements(), functions, limits);
         }
 
         public static (object? output, string console) Run(string script, params object[]? args)

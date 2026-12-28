@@ -4,6 +4,21 @@ namespace Rillium.Script
     {
         internal List<FunctionInfo> CustomFunctions { get; } = new List<FunctionInfo>();
 
+        internal ScriptLimits Limits { get; private set; } = ScriptLimits.Default;
+
+        /// <summary>
+        ///     How deep brackets, blocks, conditionals and arrays can be nested. The default is 200.
+        /// </summary>
+        public int MaxNestingDepth
+        {
+            get => this.Limits.MaxNestingDepth;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+                this.Limits = this.Limits with { MaxNestingDepth = value };
+            }
+        }
+
         // AddFunction (sync, returns value)
 
         public ScriptOptions AddFunction<TOut>(string name, Func<TOut> function) =>

@@ -112,8 +112,11 @@ namespace Rillium.Script
         /// <summary>
         ///     Converts an evaluated expression to the value given to the caller of the script.
         /// </summary>
-        public static object? ToOutput(this Expression evaluated, Scope scope) =>
-            evaluated.ShouldHaveValue(evaluated.Token, scope) switch
+        public static object? ToOutput(this Expression evaluated, Scope scope)
+        {
+            ScriptLimits.CheckStack(evaluated.Token);
+
+            return evaluated.ShouldHaveValue(evaluated.Token, scope) switch
             {
                 NumberExpression number => number.Value,
                 LiteralExpression literal => literal.Value.Value,
@@ -121,6 +124,7 @@ namespace Rillium.Script
                 _ => throw new ScriptException(
                     evaluated.Token.AtLine($"Expression type {evaluated.GetType().Name} not handled.")),
             };
+        }
 
         public static void InitializeScopeArguments(this Scope scope, object[]? args)
         {

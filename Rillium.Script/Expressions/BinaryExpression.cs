@@ -17,6 +17,8 @@ namespace Rillium.Script.Expressions
 
         public override Expression Evaluate(Scope scope)
         {
+            // Long chains such as 1 + 1 + 1 are not nested, but are evaluated recursively.
+            ScriptLimits.CheckStack(this.Token);
             var left = this.Left.Evaluate(scope);
             var right = this.Right.Evaluate(scope);
             return this.EvaluateCore(left, right, scope);
@@ -24,6 +26,7 @@ namespace Rillium.Script.Expressions
 
         public override async Task<Expression> EvaluateAsync(Scope scope)
         {
+            ScriptLimits.CheckStack(this.Token);
             var left = await this.Left.EvaluateAsync(scope);
             var right = await this.Right.EvaluateAsync(scope);
             return this.EvaluateCore(left, right, scope);

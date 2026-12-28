@@ -32,6 +32,8 @@ Rillium.Script is a runtime scripting engine with C#-like syntax. It follows a c
 
 5. **`FunctionTable`** (internal) — Immutable registry of callable functions. `FunctionTable.Default` holds the `System.Math` methods from `FunctionHelpers.DefaultFunctions()` and is shared by all scripts; custom functions from `ScriptOptions` are layered on top. Supports overloads keyed by argument count.
 
+6. **`ScriptLimits`** (internal) — Limits set through `ScriptOptions`, such as `MaxNestingDepth`. The parser counts nesting and arrays track their depth. New code that evaluates or parses recursively must call `ScriptLimits.CheckStack`, because a stack overflow ends the host process.
+
 ### AST Nodes
 
 - **Expressions** (`Expressions/`) — All extend `Expression` with `Evaluate(Scope)`. Types: `NumberExpression` (double), `LiteralExpression` (string/bool/null), `BinaryExpression`, `AssignmentExpression`, `VariableExpression`, `IdentifierExpression`, `IndexExpression`, `ArrayExpression`, `ArraySummaryExpression` (.Length/.Sum()/.Min() etc.), `FunctionExpression`, `TernaryExpression`.
@@ -47,6 +49,7 @@ Rillium.Script is a runtime scripting engine with C#-like syntax. It follows a c
 - `ScriptException` — base for all script errors
 - `SyntaxException : ScriptException` — parse/tokenization errors
 - `BadNameException : ScriptException` — undefined variable/function
+- `ScriptLimitException : ScriptException` — a limit from `ScriptOptions` was exceeded
 
 ### Type System
 

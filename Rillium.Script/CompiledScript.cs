@@ -8,11 +8,13 @@ namespace Rillium.Script
     {
         private readonly BlockStatement body;
         private readonly FunctionTable functions;
+        private readonly ScriptLimits limits;
 
-        internal CompiledScript(List<Statement> statements, FunctionTable functions)
+        internal CompiledScript(List<Statement> statements, FunctionTable functions, ScriptLimits limits)
         {
             this.body = new BlockStatement(statements);
             this.functions = functions;
+            this.limits = limits;
         }
 
         public T? Evaluate<T>(params object[]? args) =>
@@ -59,7 +61,7 @@ namespace Rillium.Script
 
         private Scope CreateScope(object[]? args)
         {
-            var scope = new Scope(this.functions);
+            var scope = new Scope(this.functions, this.limits);
             scope.InitializeScopeArguments(args);
             return scope;
         }
