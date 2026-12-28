@@ -65,4 +65,4 @@ Numbers are `double` internally. `Evaluate<T>` handles conversion to `int`, `lon
 
 ## CI/CD
 
-GitHub Actions (`.github/workflows/starter.yml`): build → test with code coverage (minimum 95% threshold) → publish to NuGet on `release/**` branches.
+GitHub Actions (`.github/workflows/starter.yml`): build → test with code coverage (minimum 95% threshold) → publish to NuGet on `release/<version>` branches, such as `release/2.0.0`. Publishing uses NuGet trusted publishing, whose policy on nuget.org names this workflow file, so renaming the file breaks it.

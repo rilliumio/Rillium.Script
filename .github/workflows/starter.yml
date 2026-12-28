@@ -12,6 +12,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - uses: actions/checkout@v3
@@ -67,6 +70,39 @@ jobs:
       - name: Write to Job Summary
         run: cat code-coverage-results.md >> $GITHUB_STEP_SUMMARY
 
-      - name: Publish
+      - name: Upload package
         if: startsWith(github.ref, 'refs/heads/release')
-        run: dotnet nuget push **/*.nupkg --source 'https://api.nuget.org/v3/index.json' --api-key ${{ secrets.NUGET_API_KEY }} --skip-duplicate
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: Rillium.Script/bin/Release/*.nupkg
+          if-no-files-found: error
+
+  # A separate job, so that only this one can get a NuGet key. It uses trusted publishing:
+  # nuget.org has a policy for this repository and workflow file name instead of a stored key.
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/heads/release')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: package
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Log in to NuGet
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: rilliumio
+
+      - name: Publish
+        run: dotnet nuget push *.nupkg --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --skip-duplicate
