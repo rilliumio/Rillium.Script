@@ -45,7 +45,7 @@ namespace Rillium.Script.Expressions
             {
                 var argumentType = f.ArgumentTokens[i];
                 var evaluated = await this.Arguments[i].EvaluateAsync(scope);
-                functionArguments.Add(evaluated.EvaluateToType(argumentType, scope));
+                functionArguments.Add(evaluated.ConvertToType(argumentType, this.Arguments[i].Token, scope));
             }
 
             var input = f.ArgumentTokens.Count == 1

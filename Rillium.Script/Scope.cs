@@ -19,19 +19,11 @@ namespace Rillium.Script
         {
             if (this.TryGet(token.Value, out var value))
             {
-                if (value is NumberExpression ne && token.PreToken != null)
+                if (value is NumberExpression ne && token.PreToken is TokenId preToken)
                 {
-                    if (token.PreToken == TokenId.MinusMinus)
-                    {
-                        ne.Decrement();
-                    }
-
-                    if (token.PreToken == TokenId.PlusPlus)
-                    {
-                        ne.Increment();
-                    }
-
-                    return ne;
+                    NumberExpression updated = ne.Step(preToken);
+                    this.Set(token.Value, updated);
+                    return updated;
                 }
 
                 return value;

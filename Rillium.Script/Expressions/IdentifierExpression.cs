@@ -17,31 +17,16 @@
             {
                 if (scopeExpression is NumberExpression numberExpression)
                 {
-                    if (this.Token.PreToken == TokenId.PlusPlus)
+                    if (this.Token.PreToken is TokenId preToken)
                     {
-                        numberExpression.Increment();
-                        return numberExpression;
+                        NumberExpression updated = numberExpression.Step(preToken);
+                        scope.Set(this.Name, updated);
+                        return updated;
                     }
 
-                    if (this.Token.PreToken == TokenId.MinusMinus)
+                    if (this.nextTokenId is TokenId.PlusPlus or TokenId.MinusMinus)
                     {
-                        numberExpression.Decrement();
-                        return numberExpression;
-                    }
-
-
-                    if (this.nextTokenId == TokenId.PlusPlus)
-                    {
-                        var copy = new NumberExpression(numberExpression.Token, numberExpression.Value);
-                        numberExpression.Increment();
-                        return copy;
-                    }
-
-                    if (this.nextTokenId == TokenId.MinusMinus)
-                    {
-                        var copy = new NumberExpression(numberExpression.Token, numberExpression.Value);
-                        numberExpression.Decrement();
-                        return copy;
+                        scope.Set(this.Name, numberExpression.Step(this.nextTokenId));
                     }
 
                     return numberExpression;

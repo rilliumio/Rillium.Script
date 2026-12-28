@@ -20,14 +20,12 @@ namespace Rillium.Script.Expressions
 
         public override Expression Evaluate(Scope scope)
         {
-            var con = this.Condition.Evaluate(scope);
-            return (con.EvaluateToBool(scope)) ? this.Left.Evaluate(scope) : this.Right.Evaluate(scope);
+            return this.Condition.EvaluateToBool(scope) ? this.Left.Evaluate(scope) : this.Right.Evaluate(scope);
         }
 
         public override async Task<Expression> EvaluateAsync(Scope scope)
         {
-            var con = await this.Condition.EvaluateAsync(scope);
-            return (con.EvaluateToBool(scope))
+            return await this.Condition.EvaluateToBoolAsync(scope)
                 ? await this.Left.EvaluateAsync(scope)
                 : await this.Right.EvaluateAsync(scope);
         }
