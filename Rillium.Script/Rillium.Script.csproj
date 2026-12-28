@@ -12,7 +12,7 @@
 		<Version>2.0.0</Version>
 		<PackageTags>script; math; parser; parse; dotnet; evaluator; eval; scripting; evaluation;</PackageTags>
 		<PackageLicenseFile>LICENSE</PackageLicenseFile>
-		<Description>A simple, fast, and secure math parser and runtime script evaluation with syntax similar to C#.</Description>
+		<Description>A simple and fast math parser and runtime script evaluator with syntax similar to C#.</Description>
 		<PackageIcon>Rillium.Script.png</PackageIcon>
 		<Authors>rilliumio</Authors>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
