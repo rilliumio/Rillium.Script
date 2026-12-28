@@ -33,6 +33,9 @@ namespace Rillium.Script.Expressions
 
         private Expression EvaluateCore(Expression left, Expression right, Scope scope)
         {
+            this.ShouldHaveValue(left, scope);
+            this.ShouldHaveValue(right, scope);
+
             if (left is NumberExpression leftNumberExpression)
             {
                 if (right is NumberExpression rightNumberExpression)
@@ -47,18 +50,6 @@ namespace Rillium.Script.Expressions
                     var v = leftNumberExpression.Value + (rightLiteralExpression.Value?.Value as string);
                     return this.Token.BuildLiteralExpression(LiteralTypeId.String, v);
                 }
-            }
-
-            if (left is IdentifierExpression leftIdentifierExpression)
-            {
-                if (scope.TryGet(leftIdentifierExpression.Name, out var leftScopeExpression) && leftScopeExpression is LiteralExpression le)
-                {
-                    le.ShouldNotBeUnassigned();
-                }
-
-                throw new BadNameException(
-                    $"Line {this.Token.Line + 1}. " +
-                    $"{string.Format(Constants.ExceptionMessages.NameDoesNotExist, leftIdentifierExpression.Name)}");
             }
 
             if (left is LiteralExpression ll)
@@ -102,6 +93,20 @@ namespace Rillium.Script.Expressions
             }
 
             throw new ScriptException($"Line {this.Token.Line + 1}. Invalid binary expression.");
+        }
+
+        // An identifier evaluates to itself when it has no usable value.
+        private void ShouldHaveValue(Expression operand, Scope scope)
+        {
+            if (operand is not IdentifierExpression identifier) { return; }
+
+            if (scope.TryGet(identifier.Name, out var value) && value is LiteralExpression literal)
+            {
+                literal.ShouldNotBeUnassigned();
+            }
+
+            this.Token.ThrowScriptException<BadNameException>(
+                string.Format(Constants.ExceptionMessages.NameDoesNotExist, identifier.Name));
         }
 
         private NumberExpression Eval(NumberExpression ll, NumberExpression lr) =>

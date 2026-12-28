@@ -3,12 +3,12 @@
     internal class IdentifierExpression : Expression
     {
         public string Name => this.Token.Value;
-        private readonly TokenId nextTokenId;
+        public TokenId NextTokenId { get; }
 
         public IdentifierExpression(Token token, TokenId nextTokenId)
             : base(token)
         {
-            this.nextTokenId = nextTokenId;
+            this.NextTokenId = nextTokenId;
         }
 
         public override Expression Evaluate(Scope scope)
@@ -24,9 +24,9 @@
                         return updated;
                     }
 
-                    if (this.nextTokenId is TokenId.PlusPlus or TokenId.MinusMinus)
+                    if (this.NextTokenId is TokenId.PlusPlus or TokenId.MinusMinus)
                     {
-                        scope.Set(this.Name, numberExpression.Step(this.nextTokenId));
+                        scope.Set(this.Name, numberExpression.Step(this.NextTokenId));
                     }
 
                     return numberExpression;

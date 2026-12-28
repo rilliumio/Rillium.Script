@@ -127,6 +127,7 @@ namespace Rillium.Script.Test
 
         [TestMethod]
         public void UndeclaredVariableTests6() =>
-           TestHelpers.ShouldThrowWithMessage<BadNameException>("b n = 1;", Line1BadName);
+           TestHelpers.ShouldThrowWithMessage<SyntaxException>(
+               "b n = 1;", "Line 1. Invalid token 'Identifier' found when expecting ';'.");
     }
 }

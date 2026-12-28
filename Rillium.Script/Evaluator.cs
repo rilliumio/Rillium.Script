@@ -6,7 +6,7 @@ namespace Rillium.Script
         {
             var functionTable = new FunctionTable();
             var lexer = new Lexer(source, functionTable.GetFunctionNames());
-            var parser = new Parser(lexer, StreamWriter.Null, functionTable);
+            var parser = new Parser(lexer);
 
             var statements = parser.BuildStatements();
             return new CompiledScript(statements, functionTable);
@@ -22,7 +22,7 @@ namespace Rillium.Script
             }
 
             var lexer = new Lexer(source, functionTable.GetFunctionNames());
-            var parser = new Parser(lexer, StreamWriter.Null, functionTable);
+            var parser = new Parser(lexer);
 
             var statements = parser.BuildStatements();
             return new CompiledScript(statements, functionTable);

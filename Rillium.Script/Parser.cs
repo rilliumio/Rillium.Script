@@ -1,4 +1,5 @@
-﻿using Rillium.Script.Exceptions;
+﻿using System.Globalization;
+using Rillium.Script.Exceptions;
 using Rillium.Script.Expressions;
 using Rillium.Script.Statements;
 
@@ -7,16 +8,12 @@ namespace Rillium.Script
     internal class Parser
     {
         private readonly Lexer lexer;
-        private readonly StreamWriter ouput;
-        private readonly FunctionTable functions;
 
         private Token currentToken;
 
-        public Parser(Lexer lexer, StreamWriter ouput, FunctionTable functions)
+        public Parser(Lexer lexer)
         {
             this.lexer = lexer;
-            this.ouput = ouput;
-            this.functions = functions;
             this.currentToken = lexer.NextToken();
         }
 
@@ -24,31 +21,19 @@ namespace Rillium.Script
         {
             var statements = new List<Statement>();
 
-            while (true)
+            this.EatSemiColons();
+            while (this.currentToken.Id != TokenId.Eof)
             {
-                this.EatSemiColons();
-                if (this.currentToken.Id == TokenId.Eof) { break; }
-
-                var statement = this.ParseStatement();
-                if (statement == null) { break; }
-
-                statements.Add(statement);
-
-                if (this.currentToken.Id == TokenId.Eof) { break; }
+                statements.Add(this.ParseStatement());
                 this.EatSemiColons();
             }
 
             return statements;
         }
 
-        public object? Parse(params object[]? args)
-        {
-            var scope = new Scope(this.functions);
-            scope.InitializeScopeArguments(args);
-
-            var statements = this.BuildStatements();
-            return CompiledScript.Execute(statements, scope, this.ouput);
-        }
+        private SyntaxException UnexpectedToken(string expected) =>
+            new($"Line {this.currentToken.Line + 1}. Invalid token '{this.currentToken.Id}' " +
+                $"found when expecting {expected}.");
 
         private void EatSemiColons()
         {
@@ -58,163 +43,80 @@ namespace Rillium.Script
             }
         }
 
-        private Expression ParseArithmeticExpression()
+        private Expression ParseExpression()
         {
-            var leftExpr = this.ParseTerm();
-            if (this.currentToken.Id == TokenId.RightParen)
-            {
-                return leftExpr;
-            }
+            var condition = this.ParseBinaryExpression(minimumPrecedence: 1);
+            if (this.currentToken.Id != TokenId.Question) { return condition; }
 
-            if (this.currentToken.Id == TokenId.Number)
-            {
-                throw new SyntaxException($"Line {this.currentToken.Line + 1}. Syntax error. Expected operator.");
-            }
+            var questionToken = this.Eat(TokenId.Question);
+            var whenTrue = this.ParseExpression();
+            this.Eat(TokenId.Colon);
+            var whenFalse = this.ParseExpression();
 
-            while (this.currentToken.Id == TokenId.Plus
-                || this.currentToken.Id == TokenId.Minus
-                || this.currentToken.Id == TokenId.EqualEqual
-                || this.currentToken.Id == TokenId.BangEqual
-                || this.currentToken.Id == TokenId.Less
-                || this.currentToken.Id == TokenId.LessEqual
-                || this.currentToken.Id == TokenId.Greater
-                || this.currentToken.Id == TokenId.GreaterEqual)
-            {
-                var op = this.currentToken;
-                this.Eat(op.Id);
-                var rightExpr = this.ParseTerm();
-                leftExpr = new BinaryExpression(leftExpr, op, rightExpr);
-            }
-
-            if (this.currentToken.Id == TokenId.Question)
-            {
-                var questionToken = this.currentToken;
-                this.Eat(TokenId.Question);
-                return ParseTernary(leftExpr, questionToken);
-            }
-
-            return leftExpr;
+            return new TernaryExpression(questionToken, condition, whenTrue, whenFalse);
         }
 
-        // Parse a term
-        private Expression ParseTerm()
+        /// <summary>
+        ///     Parses left associative binary operators having at least the given precedence.
+        /// </summary>
+        private Expression ParseBinaryExpression(int minimumPrecedence)
         {
-            var leftFactor = this.ParseFactor();
+            var left = this.ParseUnaryExpression();
 
-            if (this.currentToken.Id == TokenId.RightParen)
+            while (GetPrecedence(this.currentToken.Id) >= minimumPrecedence)
             {
-                return leftFactor;
+                var operatorToken = this.Eat(this.currentToken.Id);
+                var right = this.ParseBinaryExpression(GetPrecedence(operatorToken.Id) + 1);
+                left = new BinaryExpression(left, operatorToken, right);
             }
 
-            while (this.currentToken.Id == TokenId.Star || this.currentToken.Id == TokenId.Slash || this.currentToken.Id == TokenId.Percent)
-            {
-                var operatorToken = this.currentToken;
-                this.Eat(operatorToken.Id);
-                var rightFactor = this.ParseFactor();
-                leftFactor = new BinaryExpression(leftFactor, operatorToken, rightFactor);
-            }
-            return leftFactor;
+            return left;
         }
 
-        // Parse a factor
-        private Expression ParseFactor()
+        /// <summary>
+        ///     Gets the binary operator precedence, or zero if the token is not a binary operator.
+        /// </summary>
+        private static int GetPrecedence(TokenId tokenId) => tokenId switch
         {
-            var isNegative = false;
+            TokenId.EqualEqual or TokenId.BangEqual => 1,
+            TokenId.Less or TokenId.LessEqual or TokenId.Greater or TokenId.GreaterEqual => 2,
+            TokenId.Plus or TokenId.Minus => 3,
+            TokenId.Star or TokenId.Slash or TokenId.Percent => 4,
+            _ => 0,
+        };
 
-            if (this.currentToken.Id == TokenId.Minus)
-            {
-                isNegative = true;
-                this.Eat(TokenId.Minus);
-            }
+        private Expression ParseUnaryExpression()
+        {
+            if (this.currentToken.Id != TokenId.Minus) { return this.ParsePrimaryExpression(); }
 
-            if (this.currentToken.Id == TokenId.True)
-            {
-                this.Eat(TokenId.True);
-                return this.currentToken.BuildLiteralExpression(LiteralTypeId.Bool, true);
-            }
-
-            if (this.currentToken.Id == TokenId.Number)
-            {
-                var numberToken = this.currentToken;
-                this.Eat(TokenId.Number);
-
-                if (!double.TryParse(numberToken.Value, out var d))
-                {
-                    throw new SyntaxException($"Line {numberToken.Line + 1}. Syntax error. Invalid number.");
-                }
-
-                if (isNegative) { d = -d; }
-
-                return new NumberExpression(numberToken, d);
-            }
-
-            if (this.currentToken.Id == TokenId.Function)
-            {
-                return this.ParseFunctionExpression();
-            }
-
-            if (this.currentToken.Id == TokenId.Identifier)
-            {
-                var identifierExpression = this.ParseIdentifierExpression();
-
-                return (isNegative)
-                    ? new BinaryExpression(
-                        new NumberExpression(this.currentToken, -1),
-                        new Token(TokenId.Star, null, this.currentToken.Line),
-                        identifierExpression)
-                    : identifierExpression;
-            }
-            else if (this.currentToken.Id == TokenId.LeftParen)
-            {
-
-                this.Eat(TokenId.LeftParen);
-                var expr = this.ParseExpression();
-                this.Eat(TokenId.RightParen);
-
-                if (isNegative)
-                {
-                    return new BinaryExpression(
-                        new NumberExpression(this.currentToken, -1),
-                        new Token(TokenId.Star, null, this.currentToken.Line),
-                        expr);
-                }
-                return expr;
-            }
-            else
-            {
-                throw new InvalidOperationException(
-                    $"Invalid token {this.currentToken.Value} found " +
-                    $"when expecting an integer or a left parenthesis.");
-            }
+            var minusToken = this.Eat(TokenId.Minus);
+            return Negate(minusToken, this.ParseUnaryExpression());
         }
+
+        private static Expression Negate(Token minusToken, Expression operand) => operand switch
+        {
+            NumberExpression number => new NumberExpression(number.Token, -number.Value),
+            LiteralExpression => throw new SyntaxException(
+                $"Line {minusToken.Line + 1}. Operator '-' cannot be applied to '{operand.Token.Id}'."),
+            _ => new BinaryExpression(
+                new NumberExpression(minusToken, -1),
+                new Token(TokenId.Star, "*", minusToken.Line),
+                operand),
+        };
 
         private DeclarationStatement ParseDeclarationStatement()
         {
             this.Eat(TokenId.Var);
-            var identifier = this.currentToken;
+            var identifier = this.Eat(TokenId.Identifier);
 
-            this.Eat(TokenId.Identifier);
-
-            if (this.currentToken.Id == TokenId.Semicolon)
+            if (this.IsEndOfStatement())
             {
-                this.EatSemiColons();
                 return new DeclarationStatement(
-                    identifier,
-                    new LiteralExpression(
-                        identifier,
-                        new LiteralValue()
-                        {
-                            Value = null,
-                            TypeId = LiteralTypeId.UnAssigned
-                        }));
+                    identifier, identifier.BuildLiteralExpression(LiteralTypeId.UnAssigned, null));
             }
 
             this.Eat(TokenId.Equal);
-
-            // Parse expression
-            var initializer = this.ParseExpression();
-
-            return new DeclarationStatement(identifier, initializer);
+            return new DeclarationStatement(identifier, this.ParseExpression());
         }
 
         private ReturnStatement ParseReturnStatement()
@@ -228,9 +130,8 @@ namespace Rillium.Script
         {
             this.Eat(TokenId.If);
             this.Eat(TokenId.LeftParen);
-            var condition = this.ParseArithmeticExpression();
+            var condition = this.ParseExpression();
             this.Eat(TokenId.RightParen);
-
 
             var thenStatement = this.ParseBlockStatement();
             Statement? elseStatement = null;
@@ -247,89 +148,20 @@ namespace Rillium.Script
         {
             this.Eat(TokenId.For);
             this.Eat(TokenId.LeftParen);
-            var init = this.ParseStatement();
-            this.EatSemiColons();
+            Statement init = this.currentToken.Id == TokenId.Var
+                ? this.ParseDeclarationStatement()
+                : this.ParseExpressionStatement();
+            this.Eat(TokenId.Semicolon);
             var condition = this.ParseExpression();
-            this.EatSemiColons();
-            var increment = this.ParseStatement();
+            this.Eat(TokenId.Semicolon);
+            var increment = this.ParseExpressionStatement();
             this.Eat(TokenId.RightParen);
             var body = this.ParseBlockStatement();
-
-            init.ShouldNotBeNull();
-            increment.ShouldNotBeNull();
 
             return new ForLoopStatement(init, condition, increment, body);
         }
 
-        private Expression ParseExpression()
-        {
-            if (this.currentToken.Id == TokenId.Number)
-            {
-                return this.ParseArithmeticExpression();
-            }
-
-            var expr = this.ParsePrimaryExpression();
-            if (this.currentToken.Id == TokenId.Comma) { return expr; }
-
-            return this.ParseToRight(expr);
-        }
-
-        private Expression ParseToRight(Expression? expr)
-        {
-            if (this.currentToken.Id == TokenId.RightParen)
-            {
-                return expr;
-            }
-
-
-            while (this.currentToken.Id == TokenId.Plus ||
-                   this.currentToken.Id == TokenId.Minus ||
-                   this.currentToken.Id == TokenId.Star ||
-                   this.currentToken.Id == TokenId.Slash ||
-                   this.currentToken.Id == TokenId.EqualEqual ||
-                   this.currentToken.Id == TokenId.BangEqual ||
-                   this.currentToken.Id == TokenId.Less ||
-                   this.currentToken.Id == TokenId.LessEqual ||
-                   this.currentToken.Id == TokenId.Greater ||
-                   this.currentToken.Id == TokenId.GreaterEqual ||
-                   this.currentToken.Id == TokenId.Question ||
-                   this.currentToken.Id == TokenId.Colon)
-            {
-                var op = this.currentToken;
-                this.Eat(op.Id);
-
-                if (op.Id == TokenId.Question)
-                {
-                    return ParseTernary(expr, op);
-                }
-
-                var right = this.ParseToRight(this.ParsePrimaryExpression());
-                expr = new BinaryExpression(expr, op, right);
-            }
-
-            return expr;
-        }
-
-        private Expression ParseTernary(Expression? expr, Token op)
-        {
-            var condition = ParseToRight(expr);
-            var right = this.ParsePrimaryExpression();
-            this.Eat(TokenId.Colon);
-            var left = this.ParsePrimaryExpression();
-
-            if (right == null || left == null)
-            {
-                throw new ScriptException($"Invalid ternary expression: {this.currentToken.Id}");
-            }
-
-            return new TernaryExpression(
-                op,
-                condition,
-                right,
-                left);
-        }
-
-        private Expression? ParsePrimaryExpression()
+        private Expression ParsePrimaryExpression()
         {
             var token = this.currentToken;
             switch (token.Id)
@@ -339,11 +171,11 @@ namespace Rillium.Script
                 case TokenId.Identifier:
                     return this.ParseIdentifierExpression();
                 case TokenId.String:
-                case TokenId.Number:
-                case TokenId.Minus:
                 case TokenId.True:
                 case TokenId.False:
-                    return this.ParseLiteralExpression();
+                    return this.Eat(token.Id).BuildLiteralExpression();
+                case TokenId.Number:
+                    return this.ParseNumberExpression();
                 case TokenId.LeftParen:
                     return this.ParseGroupingExpression();
                 case TokenId.LeftSquareBracket:
@@ -351,47 +183,17 @@ namespace Rillium.Script
                 case TokenId.Function:
                     return this.ParseFunctionExpression();
                 default:
-                    throw new Exception($"Unexpected token type: {token.Id}");
+                    throw this.UnexpectedToken("an expression");
             }
         }
 
-        private Expression ParseLiteralExpression()
+        private NumberExpression ParseNumberExpression()
         {
-            var isNegative = false;
-            if (this.currentToken.Id == TokenId.Minus)
-            {
-                isNegative = true;
-                this.Eat(TokenId.Minus);
-            }
+            var token = this.Eat(TokenId.Number);
 
-            var token = this.currentToken;
-            switch (token.Id)
-            {
-                case TokenId.String:
-                case TokenId.True:
-                case TokenId.False:
-                    this.Eat(token.Id);
-                    return token.BuildLiteralExpression();
-
-                case TokenId.Number:
-                    this.Eat(TokenId.Number);
-
-                    var d = double.Parse(token.Value);
-                    if (isNegative) { d = -d; }
-                    return new NumberExpression(token, d);
-
-                case TokenId.LeftParen:
-                    var groupingExpressing = this.ParseGroupingExpression();
-                    return (isNegative)
-                        ? new BinaryExpression(
-                            new NumberExpression(token, -1),
-                            new Token(TokenId.Star, null, this.currentToken.Line),
-                            groupingExpressing)
-                        : groupingExpressing;
-
-                default:
-                    throw new ScriptException($"Invalid literal expression: {this.currentToken.Id}");
-            }
+            return double.TryParse(token.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                ? new NumberExpression(token, value)
+                : throw new SyntaxException($"Line {token.Line + 1}. Syntax error. Invalid number.");
         }
 
         private Expression ParseGroupingExpression()
@@ -404,23 +206,34 @@ namespace Rillium.Script
 
         private Expression ParseArrayExpression()
         {
-            this.Eat(TokenId.LeftSquareBracket);
+            var arrayToken = this.Eat(TokenId.LeftSquareBracket);
             var expressionList = new List<Expression>();
             while (true)
             {
-                var expr = this.ParseLiteralExpression();
-                expressionList.Add(expr);
-
-                if (this.currentToken.Id != TokenId.Comma || this.currentToken.Id == TokenId.RightSquareBracket)
-                {
-                    break;
-                }
-
+                expressionList.Add(this.ParseArrayElement());
+                if (this.currentToken.Id != TokenId.Comma) { break; }
                 this.Eat(TokenId.Comma);
             }
 
             this.Eat(TokenId.RightSquareBracket);
-            return new ArrayExpression(this.currentToken, expressionList);
+            return new ArrayExpression(arrayToken, expressionList);
+        }
+
+        // Elements are stored unevaluated, so only literals and groups are allowed.
+        private Expression ParseArrayElement()
+        {
+            var minusToken = this.currentToken;
+            var isNegative = minusToken.Id == TokenId.Minus;
+            if (isNegative) { this.Eat(TokenId.Minus); }
+
+            if (this.currentToken.Id is not (TokenId.String or TokenId.True or TokenId.False
+                or TokenId.Number or TokenId.LeftParen))
+            {
+                throw this.UnexpectedToken("a literal array element");
+            }
+
+            var element = this.ParsePrimaryExpression();
+            return isNegative ? Negate(minusToken, element) : element;
         }
 
         private BlockStatement ParseBlockStatement()
@@ -429,204 +242,149 @@ namespace Rillium.Script
 
             this.Eat(TokenId.LeftBrace);
             this.EatSemiColons();
-            while (
-                this.currentToken.Id != TokenId.RightBrace &&
-                this.currentToken.Id != TokenId.Semicolon &&
-                this.currentToken.Id != TokenId.Eof)
+            while (this.currentToken.Id is not (TokenId.RightBrace or TokenId.Eof))
             {
-                statements.Add(this.ParseStatement()!);
+                statements.Add(this.ParseStatement());
+                this.EatSemiColons();
             }
 
-            this.EatSemiColons();
             this.Eat(TokenId.RightBrace);
 
             return new BlockStatement(statements);
         }
 
-        // Parse a statement
-        private Statement? ParseStatement()
+        private Statement ParseStatement()
         {
             switch (this.currentToken.Id)
             {
-                case TokenId.Var:
-                    return this.ParseDeclarationStatement();
                 case TokenId.If:
                     return this.ParseIfStatement();
-                case TokenId.LeftBrace:
-                    return this.ParseBlockStatement();
                 case TokenId.For:
                     return this.ParseForLoopStatement();
-                case TokenId.Identifier:
-                case TokenId.PlusPlus:
-                case TokenId.MinusMinus:
-                    return new ExpressionStatement(this.ParseIdentifierExpression());
-                case TokenId.Function:
-                    return new ExpressionStatement(this.ParseFunctionExpression());
-                case TokenId.Semicolon:
-                    return new ExpressionStatement(new LiteralExpression(this.currentToken, null));
-                case TokenId.LeftParen:
-                case TokenId.Minus:
-                case TokenId.Number:
-                    return new ExpressionStatement(this.ParseArithmeticExpression());
-                case TokenId.String:
-                case TokenId.True:
-                case TokenId.False:
-                    return new ExpressionStatement(this.ParseExpression());
-                case TokenId.Return:
-                    return this.ParseReturnStatement();
-                case TokenId.Eof:
-                    return null;
-                default:
-                    throw new SyntaxException(
-                        $"Line {this.currentToken.Line + 1}. Invalid token '{this.currentToken.Id}' " +
-                        $"found when expecting a statement");
+                case TokenId.LeftBrace:
+                    return this.ParseBlockStatement();
             }
+
+            Statement statement = this.currentToken.Id switch
+            {
+                TokenId.Var => this.ParseDeclarationStatement(),
+                TokenId.Return => this.ParseReturnStatement(),
+                _ => this.ParseExpressionStatement(),
+            };
+
+            return this.IsEndOfStatement()
+                ? statement
+                : throw this.UnexpectedToken("';'");
+        }
+
+        // The semicolon is optional after the last statement of a script or block.
+        private bool IsEndOfStatement() =>
+            this.currentToken.Id is TokenId.Semicolon or TokenId.RightBrace or TokenId.Eof;
+
+        private ExpressionStatement ParseExpressionStatement()
+        {
+            var expression = this.ParseExpression();
+
+            // Assignment is only valid as a statement whose target is a plain variable name.
+            if (expression is IdentifierExpression { NextTokenId: TokenId.Equal, Token.PreToken: null })
+            {
+                this.Eat(TokenId.Equal);
+                expression = new AssignmentExpression(
+                    expression.Token,
+                    new VariableExpression(expression.Token),
+                    this.ParseExpression());
+            }
+
+            return new ExpressionStatement(expression);
         }
 
         private Expression ParseFunctionExpression()
         {
-            var functionToken = this.currentToken;
-
-            this.Eat(TokenId.Function);
+            var functionToken = this.Eat(TokenId.Function);
             this.Eat(TokenId.LeftParen);
 
             var arguments = new List<Expression>();
             while (this.currentToken.Id != TokenId.RightParen)
             {
-                if (this.currentToken.Id == TokenId.Comma) { this.Eat(TokenId.Comma); }
-
+                if (arguments.Count > 0) { this.Eat(TokenId.Comma); }
                 arguments.Add(this.ParseExpression());
             }
 
             this.Eat(TokenId.RightParen);
 
-            return this.ParseToRight(
-                new FunctionExpression(
-                    functionToken,
-                    functionToken.Value!,
-                    arguments));
+            return new FunctionExpression(functionToken, functionToken.Value!, arguments);
         }
 
         private Expression ParseIdentifierExpression()
         {
             TokenId? preToken = null;
-            if (this.currentToken.Id == TokenId.PlusPlus ||
-                this.currentToken.Id == TokenId.MinusMinus)
+            if (this.currentToken.Id is TokenId.PlusPlus or TokenId.MinusMinus)
             {
-                preToken = this.currentToken.Id;
-                this.Eat(this.currentToken.Id);
+                preToken = this.Eat(this.currentToken.Id).Id;
             }
 
-            var token = this.currentToken;
+            var token = this.Eat(TokenId.Identifier);
             token.PreToken = preToken;
 
-            this.Eat(TokenId.Identifier);
+            if (this.IsEndOfStatement()) { return new VariableExpression(token); }
 
-            if (this.currentToken.Id == TokenId.Semicolon)
+            switch (this.currentToken.Id)
             {
-                this.EatSemiColons();
-                return new VariableExpression(token);
+                case TokenId.LeftSquareBracket:
+                    this.Eat(TokenId.LeftSquareBracket);
+                    var index = this.ParseExpression();
+                    this.Eat(TokenId.RightSquareBracket);
+                    return new IndexExpression(token, new VariableExpression(token), index);
+
+                case TokenId.Dot:
+                    return this.ParseArraySummaryExpression(token);
+
+                case TokenId.LeftParen:
+                    // The lexer only produces an identifier here when no such function is registered.
+                    token.ThrowScriptException<BadNameException>(
+                        string.Format(Constants.ExceptionMessages.NameDoesNotExist, token.Value));
+                    break;
             }
 
+            var nextTokenId = this.currentToken.Id;
+            if (nextTokenId is TokenId.PlusPlus or TokenId.MinusMinus) { this.Eat(nextTokenId); }
 
-            if (this.currentToken.Id == TokenId.LeftSquareBracket)
-            {
-                this.Eat(TokenId.LeftSquareBracket);
-                var indexValueExpression = this.ParseExpression();
-                this.Eat(TokenId.RightSquareBracket);
-
-                var idxExpr = new IndexExpression(
-                            this.currentToken,
-                            new VariableExpression(token),
-                            indexValueExpression);
-
-                if (this.currentToken.Id == TokenId.Semicolon)
-                {
-                    this.EatSemiColons();
-                    return idxExpr;
-                }
-
-                return this.ParseToRight(idxExpr);
-            }
-
-            if (this.currentToken.Id == TokenId.Dot)
-            {
-                this.Eat(TokenId.Dot);
-                var dotName = this.currentToken;
-
-                this.EatOne(TokenId.Identifier, TokenId.Function);
-
-                var arraySummaryId = dotName.GetArraySummaryId();
-                if (arraySummaryId != ArraySummaryId.Length)
-                {
-                    this.Eat(TokenId.LeftParen);
-                    this.Eat(TokenId.RightParen);
-                }
-
-                var arrayAggregate = new ArraySummaryExpression(
-                           token,
-                           new VariableExpression(token),
-                           arraySummaryId);
-
-                if (this.currentToken.Id == TokenId.Semicolon)
-                {
-                    return arrayAggregate;
-                }
-
-                var operatorToken = this.currentToken;
-                this.Eat(operatorToken.Id);
-                return new BinaryExpression(arrayAggregate, operatorToken, this.ParseExpression());
-            }
-
-            if (this.currentToken.Id == TokenId.Equal)
-            {
-
-                this.Eat(TokenId.Equal);
-                var expression = this.ParseExpression();
-                return new AssignmentExpression(token, new VariableExpression(token), expression);
-            }
-
-            var nextToken = this.currentToken;
-            if (nextToken.Id == TokenId.PlusPlus || nextToken.Id == TokenId.MinusMinus)
-            {
-                this.EatOne(TokenId.PlusPlus, TokenId.MinusMinus);
-            }
-
-            return this.ParseToRight(new IdentifierExpression(token, nextToken.Id));
+            return new IdentifierExpression(token, nextTokenId);
         }
 
-        // Helper method to advance to the next token
-        private void Eat(TokenId expectedType)
+        private ArraySummaryExpression ParseArraySummaryExpression(Token arrayToken)
         {
-            if (this.currentToken.Id == expectedType)
+            this.Eat(TokenId.Dot);
+
+            // Members such as Max share their name with a function.
+            var memberToken = this.Eat(
+                this.currentToken.Id == TokenId.Function ? TokenId.Function : TokenId.Identifier);
+
+            if (!Enum.TryParse(memberToken.Value, out ArraySummaryId arraySummaryId))
             {
-                this.currentToken = this.lexer.NextToken();
+                throw new SyntaxException(
+                    $"Line {memberToken.Line + 1}. Unknown array member '{memberToken.Value}'.");
             }
-            else
+
+            if (arraySummaryId != ArraySummaryId.Length)
             {
-                throw new InvalidOperationException($"Invalid token '{this.currentToken.Value}' found when expecting {expectedType}");
+                this.Eat(TokenId.LeftParen);
+                this.Eat(TokenId.RightParen);
             }
+
+            return new ArraySummaryExpression(arrayToken, new VariableExpression(arrayToken), arraySummaryId);
         }
 
         /// <summary>
-        ///     Eats one of the expected tokens.
+        ///     Consumes the current token, which must be of the expected type, and returns it.
         /// </summary>
-        /// <param name="expectedType"></param>
-        /// <exception cref="InvalidOperationException"></exception>
-        private void EatOne(params TokenId[] expectedTypes)
+        private Token Eat(TokenId expectedType)
         {
-            foreach (var expectedType in expectedTypes)
-            {
-                if (this.currentToken.Id == expectedType)
-                {
-                    this.currentToken = this.lexer.NextToken();
-                    return;
-                }
-            }
+            var token = this.currentToken;
+            if (token.Id != expectedType) { throw this.UnexpectedToken($"'{expectedType}'"); }
 
-            throw new InvalidOperationException(
-                $"Invalid token '{this.currentToken.Value}' found when " +
-                $"expecting one of the following: {string.Join(',', $"'{expectedTypes}'")}");
+            this.currentToken = this.lexer.NextToken();
+            return token;
         }
     }
 }

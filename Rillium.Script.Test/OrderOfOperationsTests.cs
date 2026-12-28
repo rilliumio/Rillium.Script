@@ -26,7 +26,6 @@ namespace Rillium.Script.Test
         }
 
         [TestMethod]
-        [Ignore("Known bug: needs the single precedence-based expression parser.")]
         public void OrderOfOperationsPositivesInAssignmentCorrectly()
         {
             foreach (var source in OrderOfOperationsDeps.PositiveCases.Keys)
@@ -37,7 +36,6 @@ namespace Rillium.Script.Test
         }
 
         [TestMethod]
-        [Ignore("Known bug: needs the single precedence-based expression parser.")]
         public void OrderOfOperationsNegativesAssignmentCorrectly()
         {
             foreach (var source in OrderOfOperationsDeps.NegativeCases.Keys)

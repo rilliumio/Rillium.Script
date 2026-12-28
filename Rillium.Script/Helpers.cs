@@ -139,11 +139,6 @@ namespace Rillium.Script
             throw new ArgumentException($"Argument type of '{arg.GetType().Name}' not supported.");
         }
 
-        public static ArraySummaryId GetArraySummaryId(this Token token)
-        {
-            return (ArraySummaryId)Enum.Parse(typeof(ArraySummaryId), token.Value);
-        }
-
         public static void ShouldNotBeNull(
             [NotNull] this object? value, [CallerArgumentExpression(nameof(value))] string? paramName = null)
         {
