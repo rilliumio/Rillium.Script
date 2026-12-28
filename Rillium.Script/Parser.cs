@@ -210,30 +210,13 @@ namespace Rillium.Script
             var expressionList = new List<Expression>();
             while (true)
             {
-                expressionList.Add(this.ParseArrayElement());
+                expressionList.Add(this.ParseExpression());
                 if (this.currentToken.Id != TokenId.Comma) { break; }
                 this.Eat(TokenId.Comma);
             }
 
             this.Eat(TokenId.RightSquareBracket);
             return new ArrayExpression(arrayToken, expressionList);
-        }
-
-        // Elements are stored unevaluated, so only literals and groups are allowed.
-        private Expression ParseArrayElement()
-        {
-            var minusToken = this.currentToken;
-            var isNegative = minusToken.Id == TokenId.Minus;
-            if (isNegative) { this.Eat(TokenId.Minus); }
-
-            if (this.currentToken.Id is not (TokenId.String or TokenId.True or TokenId.False
-                or TokenId.Number or TokenId.LeftParen))
-            {
-                throw this.UnexpectedToken("a literal array element");
-            }
-
-            var element = this.ParsePrimaryExpression();
-            return isNegative ? Negate(minusToken, element) : element;
         }
 
         private BlockStatement ParseBlockStatement()

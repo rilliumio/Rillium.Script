@@ -1,5 +1,3 @@
-using Rillium.Script.Exceptions;
-
 namespace Rillium.Script.Expressions
 {
     internal class BinaryExpression : Expression
@@ -33,8 +31,8 @@ namespace Rillium.Script.Expressions
 
         private Expression EvaluateCore(Expression left, Expression right, Scope scope)
         {
-            this.ShouldHaveValue(left, scope);
-            this.ShouldHaveValue(right, scope);
+            left.ShouldHaveValue(this.Token, scope);
+            right.ShouldHaveValue(this.Token, scope);
 
             if (left is NumberExpression leftNumberExpression)
             {
@@ -45,8 +43,6 @@ namespace Rillium.Script.Expressions
 
                 if (right is LiteralExpression rightLiteralExpression)
                 {
-                    rightLiteralExpression.ShouldNotBeUnassigned();
-
                     var v = leftNumberExpression.Value + (rightLiteralExpression.Value?.Value as string);
                     return this.Token.BuildLiteralExpression(LiteralTypeId.String, v);
                 }
@@ -93,20 +89,6 @@ namespace Rillium.Script.Expressions
             }
 
             throw new ScriptException($"Line {this.Token.Line + 1}. Invalid binary expression.");
-        }
-
-        // An identifier evaluates to itself when it has no usable value.
-        private void ShouldHaveValue(Expression operand, Scope scope)
-        {
-            if (operand is not IdentifierExpression identifier) { return; }
-
-            if (scope.TryGet(identifier.Name, out var value) && value is LiteralExpression literal)
-            {
-                literal.ShouldNotBeUnassigned();
-            }
-
-            this.Token.ThrowScriptException<BadNameException>(
-                string.Format(Constants.ExceptionMessages.NameDoesNotExist, identifier.Name));
         }
 
         private NumberExpression Eval(NumberExpression ll, NumberExpression lr) =>

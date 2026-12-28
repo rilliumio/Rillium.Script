@@ -102,7 +102,6 @@ namespace Rillium.Script.Test
         [DataRow("for (var i = 0; i < 1;; i++) { }", "Line 1. Invalid token 'Semicolon' found when expecting an expression.")]
         [DataRow("for ({ 1; }; 0; 1) { }", "Line 1. Invalid token 'LeftBrace' found when expecting an expression.")]
         [DataRow("var a = [1]; a.Foo();", "Line 1. Unknown array member 'Foo'.")]
-        [DataRow("var b = 1; var a = [b];", "Line 1. Invalid token 'Identifier' found when expecting a literal array element.")]
         [DataRow("var a = [1.2.3];", "Line 1. Syntax error. Invalid number.")]
         public void InvalidSyntaxThrows(string source, string expectedMessage) =>
             TestHelpers.ShouldThrowWithMessage<SyntaxException>(source, expectedMessage);

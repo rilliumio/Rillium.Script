@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rillium.Script.Exceptions;
 
 namespace Rillium.Script.Expressions
@@ -33,7 +34,7 @@ namespace Rillium.Script.Expressions
                 functionArguments.Add(this.Arguments[i].EvaluateToType(argumentType, scope));
             }
 
-            return this.InvokeSync(f, functionArguments);
+            return this.BuildResult(f, f.Function.Invoke(GetInput(functionArguments)));
         }
 
         public override async Task<Expression> EvaluateAsync(Scope scope)
@@ -48,47 +49,26 @@ namespace Rillium.Script.Expressions
                 functionArguments.Add(evaluated.ConvertToType(argumentType, this.Arguments[i].Token, scope));
             }
 
-            var input = f.ArgumentTokens.Count == 1
-                ? functionArguments.First()
-                : (dynamic)functionArguments;
+            object input = GetInput(functionArguments);
+            object? result = f.IsAsync && f.AsyncFunction != null
+                ? await f.AsyncFunction.Invoke(input)
+                : f.Function.Invoke(input);
 
-            if (f.IsAsync && f.AsyncFunction != null)
-            {
-                if (f.Out == LiteralTypeId.Null)
-                {
-                    await f.AsyncFunction.Invoke(input);
-                    return this.Token.BuildLiteralExpression(LiteralTypeId.Null, null);
-                }
-
-                var result = await f.AsyncFunction.Invoke(input);
-                if (f.Out == LiteralTypeId.Number)
-                {
-                    return new NumberExpression(this.Token, (double)result);
-                }
-
-                throw new NotImplementedException(
-                    $"Evaluation of async function '{f.Name}' with return type of '{f.Out}' not implemented.");
-            }
-
-            return this.InvokeSync(f, functionArguments);
+            return this.BuildResult(f, result);
         }
 
-        private Expression InvokeSync(FunctionInfo f, List<object> functionArguments)
+        // Functions having a single argument receive the value itself, others receive the list.
+        private static object GetInput(List<object> functionArguments) =>
+            functionArguments.Count == 1 ? functionArguments[0] : functionArguments;
+
+        private Expression BuildResult(FunctionInfo f, object? result) => f.Out switch
         {
-            var input = f.ArgumentTokens.Count == 1 ? functionArguments.First() : (dynamic)functionArguments;
-
-            if (f.Out == LiteralTypeId.Null)
-            {
-                f.Function?.Invoke(input);
-                return this.Token.BuildLiteralExpression(LiteralTypeId.Null, null);
-            }
-
-            if (f.Out == LiteralTypeId.Number)
-            {
-                return new NumberExpression(this.Token, f.Function?.Invoke(input));
-            }
-
-            throw new NotImplementedException($"Evaluation of function '{f.Name}' with return type of '{f.Out}' not implemented.");
-        }
+            LiteralTypeId.Number => new NumberExpression(
+                this.Token, Convert.ToDouble(result, CultureInfo.InvariantCulture)),
+            LiteralTypeId.String or LiteralTypeId.Bool => this.Token.BuildLiteralExpression(f.Out, result),
+            LiteralTypeId.Null => this.Token.BuildLiteralExpression(LiteralTypeId.Null, null),
+            _ => throw new NotImplementedException(
+                $"Evaluation of function '{f.Name}' with return type of '{f.Out}' not implemented."),
+        };
     }
 }

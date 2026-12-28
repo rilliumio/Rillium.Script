@@ -15,7 +15,13 @@
             this.indexExpression = indexExpression;
         }
 
-        public override Expression Evaluate(Scope scope)
+        public override Expression Evaluate(Scope scope) =>
+            this.GetElement(this.indexExpression.Evaluate(scope), scope);
+
+        public override async Task<Expression> EvaluateAsync(Scope scope) =>
+            this.GetElement(await this.indexExpression.EvaluateAsync(scope), scope);
+
+        private Expression GetElement(Expression evaluatedIndex, Scope scope)
         {
             if (this.arrayVariable.Evaluate(scope) is not ArrayExpression a)
             {
@@ -25,7 +31,7 @@
                     $"'{this.arrayVariable.Name.Id}'. Line number: {this.Token.Line}.");
             }
 
-            if (this.indexExpression.Evaluate(scope) is not NumberExpression i)
+            if (evaluatedIndex is not NumberExpression i)
             {
                 throw new ScriptException(
                    $"Line {this.Token.Line + 1}. Invalid array index value.");
@@ -39,13 +45,13 @@
                   $"negative number. Array indices should not be less than zero.");
             }
 
-            if (index > a.Value.Count)
+            if (index >= a.Value.Count)
             {
                 throw new ScriptException(
                   $"Line {this.Token.Line + 1}. Index was outside the bounds of the array.");
             }
 
-            return a.Value[(int)i.Value];
+            return a.Value[index];
         }
     }
 }

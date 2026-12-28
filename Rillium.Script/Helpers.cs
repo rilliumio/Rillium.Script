@@ -84,26 +84,31 @@ namespace Rillium.Script
                 : throw ConversionException(evaluated, "bool", source, scope);
         }
 
-        private static ScriptException ConversionException(
-            Expression evaluated, string typeName, Token source, Scope scope)
+        /// <summary>
+        ///     Throws if an evaluated expression is a missing or unassigned variable.
+        /// </summary>
+        public static Expression ShouldHaveValue(this Expression evaluated, Token source, Scope scope)
         {
             object? value = evaluated;
 
             // An identifier evaluates to itself when it has no usable value.
-            if (evaluated is IdentifierExpression ie && !scope.TryGet(ie.Name, out value))
+            if (evaluated is IdentifierExpression identifier && !scope.TryGet(identifier.Name, out value))
             {
                 source.ThrowScriptException<BadNameException>(
-                    string.Format(Constants.ExceptionMessages.NameDoesNotExist, ie.Name));
+                    string.Format(Constants.ExceptionMessages.NameDoesNotExist, identifier.Name));
             }
 
-            if (value is LiteralExpression le)
-            {
-                le.ShouldNotBeUnassigned();
-                return new ScriptException(
-                    $"Line {source.Line + 1}. Cannot convert type {le.Value.TypeId} to {typeName}.");
-            }
+            if (value is LiteralExpression literal) { literal.ShouldNotBeUnassigned(); }
 
-            return new ScriptException($"Line {source.Line + 1}. Cannot convert expression to {typeName}.");
+            return evaluated;
+        }
+
+        private static ScriptException ConversionException(
+            Expression evaluated, string typeName, Token source, Scope scope)
+        {
+            return evaluated.ShouldHaveValue(source, scope) is LiteralExpression le
+                ? new ScriptException($"Line {source.Line + 1}. Cannot convert type {le.Value.TypeId} to {typeName}.")
+                : new ScriptException($"Line {source.Line + 1}. Cannot convert expression to {typeName}.");
         }
 
         public static void InitializeScopeArguments(this Scope scope, object[]? args)

@@ -47,10 +47,8 @@ namespace Rillium.Script
                 if (currentChar == '+')
                 {
                     this.ConsumeChar();
-                    var nextChar = (this._input[this.position]);
-                    if (nextChar == '+')
+                    if (this.TryConsume('+'))
                     {
-                        this.ConsumeChar();
                         return new Token(TokenId.PlusPlus, "++", this.lineNumber);
                     }
 
@@ -59,14 +57,12 @@ namespace Rillium.Script
                 if (currentChar == '-')
                 {
                     this.ConsumeChar();
-                    var nextChar = (this._input[this.position]);
-                    if (nextChar == '-')
+                    if (this.TryConsume('-'))
                     {
-                        this.ConsumeChar();
                         return new Token(TokenId.MinusMinus, "--", this.lineNumber);
                     }
 
-                    return new Token(TokenId.Minus, "--", this.lineNumber);
+                    return new Token(TokenId.Minus, "-", this.lineNumber);
                 }
                 if (currentChar == '*')
                 {
@@ -77,15 +73,14 @@ namespace Rillium.Script
                 {
                     this.ConsumeChar();
 
-                    if (this._input[this.position] == '/')
+                    if (this.TryConsume('/'))
                     {
                         this.ConsumeComment();
                         return this.NextToken();
                     }
 
-                    if (this._input[this.position] == '*')
+                    if (this.TryConsume('*'))
                     {
-
                         this.ConsumeBlockComment();
                         return this.NextToken();
                     }
@@ -117,7 +112,7 @@ namespace Rillium.Script
                 if (currentChar == '[')
                 {
                     this.ConsumeChar();
-                    if (this._input[this.position] == ']')
+                    if (this.IsNext(']'))
                     {
                         throw new SyntaxException($"Line {this.lineNumber + 1}. Value expected.");
                     }
@@ -158,9 +153,8 @@ namespace Rillium.Script
                 if (currentChar == '=')
                 {
                     this.ConsumeChar();
-                    if (this._input[this.position] == '=')
+                    if (this.TryConsume('='))
                     {
-                        this.ConsumeChar();
                         return new Token(TokenId.EqualEqual, "==", this.lineNumber);
                     }
 
@@ -170,9 +164,8 @@ namespace Rillium.Script
                 if (currentChar == '>')
                 {
                     this.ConsumeChar();
-                    if (this._input[this.position] == '=')
+                    if (this.TryConsume('='))
                     {
-                        this.ConsumeChar();
                         return new Token(TokenId.GreaterEqual, ">=", this.lineNumber);
                     }
 
@@ -182,9 +175,8 @@ namespace Rillium.Script
                 if (currentChar == '<')
                 {
                     this.ConsumeChar();
-                    if (this._input[this.position] == '=')
+                    if (this.TryConsume('='))
                     {
-                        this.ConsumeChar();
                         return new Token(TokenId.LessEqual, "<=", this.lineNumber);
                     }
 
@@ -194,9 +186,8 @@ namespace Rillium.Script
                 if (currentChar == '!')
                 {
                     this.ConsumeChar();
-                    if (this._input[this.position] == '=')
+                    if (this.TryConsume('='))
                     {
-                        this.ConsumeChar();
                         return new Token(TokenId.BangEqual, "!=", this.lineNumber);
                     }
 
@@ -259,6 +250,17 @@ namespace Rillium.Script
             this.position++;
         }
 
+        private bool IsNext(char expected) =>
+            this.position < this._input.Length && this._input[this.position] == expected;
+
+        private bool TryConsume(char expected)
+        {
+            if (!this.IsNext(expected)) { return false; }
+
+            this.ConsumeChar();
+            return true;
+        }
+
         private string ConsumeNumber()
         {
             var start = this.position;
@@ -308,19 +310,11 @@ namespace Rillium.Script
 
         private void ConsumeBlockComment()
         {
-            this.position++;
             while (this.position < this._input.Length)
             {
                 var character = this._input[this.position++];
                 if (character == '\n') { this.lineNumber++; }
-                if (character == '*' && this.position < this._input.Length)
-                {
-                    var nextCharacter = this._input[this.position++];
-                    if (nextCharacter == '/')
-                    {
-                        return;
-                    }
-                }
+                if (character == '*' && this.TryConsume('/')) { return; }
             }
 
             throw new ScriptException(Constants.ExceptionMessages.UnterminatedBlockComment);

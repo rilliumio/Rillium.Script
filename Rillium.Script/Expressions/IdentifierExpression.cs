@@ -32,6 +32,8 @@
                     return numberExpression;
                 }
 
+                if (scopeExpression is ArrayExpression arrayExpression) { return arrayExpression; }
+
                 if (scopeExpression is LiteralExpression literalExpression
                     && literalExpression.Value.TypeId != LiteralTypeId.UnAssigned)
                 {
