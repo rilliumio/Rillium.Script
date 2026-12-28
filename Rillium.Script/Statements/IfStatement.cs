@@ -6,7 +6,7 @@ namespace Rillium.Script.Statements
     {
         public Expression Condition { get; }
         public Statement ThenStatement { get; }
-        public Statement ElseStatement { get; }
+        public Statement? ElseStatement { get; }
 
         public IfStatement(Expression condition, Statement thenStatement, Statement? elseStatement = null)
         {
@@ -15,28 +15,16 @@ namespace Rillium.Script.Statements
             ElseStatement = elseStatement;
         }
 
-        public override void Execute(Scope scope)
+        public override Expression? Execute(Scope scope)
         {
-            if (Condition.EvaluateToBool(scope))
-            {
-                ThenStatement.Execute(scope);
-            }
-            else if (ElseStatement != null)
-            {
-                ElseStatement.Execute(scope);
-            }
+            var branch = this.Condition.EvaluateToBool(scope) ? this.ThenStatement : this.ElseStatement;
+            return branch?.Execute(scope);
         }
 
-        public override async Task ExecuteAsync(Scope scope)
+        public override async Task<Expression?> ExecuteAsync(Scope scope)
         {
-            if (await Condition.EvaluateToBoolAsync(scope))
-            {
-                await ThenStatement.ExecuteAsync(scope);
-            }
-            else if (ElseStatement != null)
-            {
-                await ElseStatement.ExecuteAsync(scope);
-            }
+            var branch = await this.Condition.EvaluateToBoolAsync(scope) ? this.ThenStatement : this.ElseStatement;
+            return branch == null ? null : await branch.ExecuteAsync(scope);
         }
     }
 }

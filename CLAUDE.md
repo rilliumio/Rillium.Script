@@ -40,7 +40,7 @@ Rillium.Script is a runtime scripting engine with C#-like syntax. It follows a c
 
 ### Control Flow
 
-`ReturnStatement` throws `ReturnStatementException` (internal) which is caught by the parser to implement early return from blocks/loops.
+`Statement.Execute` returns the evaluated expression when a `return` statement ran, otherwise null. Blocks, loops and `if` statements stop and pass a non-null result up to `CompiledScript`, which converts it with `ToOutput`.
 
 ### Exceptions (public)
 

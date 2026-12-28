@@ -1,3 +1,5 @@
+using Rillium.Script.Expressions;
+
 namespace Rillium.Script.Statements
 {
     internal class BlockStatement : Statement
@@ -6,23 +8,27 @@ namespace Rillium.Script.Statements
 
         public BlockStatement(List<Statement> statements)
         {
-            Statements = statements;
+            this.Statements = statements;
         }
 
-        public override void Execute(Scope scope)
+        public override Expression? Execute(Scope scope)
         {
-            foreach (var statement in Statements)
+            foreach (var statement in this.Statements)
             {
-                statement.Execute(scope);
+                if (statement.Execute(scope) is Expression returned) { return returned; }
             }
+
+            return null;
         }
 
-        public override async Task ExecuteAsync(Scope scope)
+        public override async Task<Expression?> ExecuteAsync(Scope scope)
         {
-            foreach (var statement in Statements)
+            foreach (var statement in this.Statements)
             {
-                await statement.ExecuteAsync(scope);
+                if (await statement.ExecuteAsync(scope) is Expression returned) { return returned; }
             }
+
+            return null;
         }
     }
 }

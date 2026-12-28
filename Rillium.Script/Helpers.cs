@@ -111,6 +111,20 @@ namespace Rillium.Script
                 : new ScriptException($"Line {source.Line + 1}. Cannot convert expression to {typeName}.");
         }
 
+        /// <summary>
+        ///     Converts an evaluated expression to the value given to the caller of the script.
+        /// </summary>
+        public static object? ToOutput(this Expression evaluated, Scope scope) =>
+            evaluated.ShouldHaveValue(evaluated.Token, scope) switch
+            {
+                NumberExpression number => number.Value,
+                LiteralExpression literal => literal.Value.Value,
+                ArrayExpression array => array.Value.ConvertAll(element => element.ToOutput(scope)),
+                _ => throw new ScriptException(
+                    $"Line {evaluated.Token.Line + 1}. " +
+                    $"Expression type {evaluated.GetType().Name} not handled."),
+            };
+
         public static void InitializeScopeArguments(this Scope scope, object[]? args)
         {
             if (args == null) { return; }

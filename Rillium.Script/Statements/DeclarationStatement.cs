@@ -15,19 +15,21 @@ namespace Rillium.Script.Statements
             Initializer = initializer;
         }
 
-        public override void Execute(Scope scope)
+        public override Expression? Execute(Scope scope)
         {
             // Evaluate the initializer expression, if present
             var value = Initializer != null ? Initializer.Evaluate(scope) : null;
 
             // Add the variable to the current scope
             scope.Set(Identifier.Value, value);
+            return null;
         }
 
-        public override async Task ExecuteAsync(Scope scope)
+        public override async Task<Expression?> ExecuteAsync(Scope scope)
         {
             var value = Initializer != null ? await Initializer.EvaluateAsync(scope) : null;
             scope.Set(Identifier.Value, value);
+            return null;
         }
     }
 }
