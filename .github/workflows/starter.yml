@@ -16,7 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v3
 
+      # Release branches set the package version, for example release/2.0.0.
       - name: Get Build Version
+        if: startsWith(github.ref, 'refs/heads/release')
         run: |
           Import-Module .\build\GetBuildVersion.psm1
           Write-Host $Env:GITHUB_REF
@@ -35,7 +37,7 @@ jobs:
         run: dotnet restore
 
       - name: Build
-        run: dotnet build --configuration Release --no-restore
+        run: dotnet build --configuration Release --no-restore ${BUILD_VERSION:+-p:Version=$BUILD_VERSION}
 
       - name: Test (.NET 11)
         run: dotnet test -f net11.0 --configuration Release --no-build --verbosity normal
