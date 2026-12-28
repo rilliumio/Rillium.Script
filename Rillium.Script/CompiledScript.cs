@@ -81,6 +81,7 @@ namespace Rillium.Script
 
             return result switch
             {
+                null when default(T) is null => default,
                 null => throw new ArgumentException($"Could not convert null output to type '{typeT.Name}'"),
                 List<object?> list when typeT.IsArray => (T)(object)ConvertArray(list, typeT.GetElementType()!),
                 double number when typeT == typeof(decimal) => (T)NumberConverter.Cast(number, typeT)!,
@@ -101,9 +102,10 @@ namespace Rillium.Script
             return array;
         }
 
-        private static object ConvertElement(object? element, Type type)
+        private static object? ConvertElement(object? element, Type type)
         {
-            if (type.IsInstanceOfType(element)) { return element!; }
+            if (type.IsInstanceOfType(element)) { return element; }
+            if (element == null && !type.IsValueType) { return null; }
 
             if (element is List<object?> list && type.IsArray)
             {

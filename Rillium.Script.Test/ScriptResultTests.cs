@@ -144,6 +144,26 @@ namespace Rillium.Script.Test
         public void DecimalResultOutOfRangeThrows(string source) =>
             Assert.ThrowsException<OverflowException>(() => Evaluator.Evaluate<decimal>(source));
 
+        [DataTestMethod]
+        [DataRow("act();")]
+        [DataRow("return act();")]
+        [DataRow("nothing();")]
+        public async Task NullResultIsReturnedWhenTheTypeAllowsIt(string source)
+        {
+            ScriptOptions options = new ScriptOptions()
+                .AddAction("act", () => { })
+                .AddFunction("nothing", () => (string)null!);
+
+            Assert.IsNull(Evaluator.Evaluate<string>(source, options));
+            Assert.IsNull(await Evaluator.EvaluateAsync<string>(source, options));
+            Assert.IsNull(Evaluator.Evaluate<int?>(source, options));
+            Assert.ThrowsException<ArgumentException>(() => Evaluator.Evaluate<int>(source, options));
+
+            CollectionAssert.AreEqual(
+                new[] { null, "x" },
+                Evaluator.Evaluate<string[]>($"var n = {source.Replace("return ", "")} [n, 'x'];", options));
+        }
+
         private static string Text(decimal value) =>
             value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }

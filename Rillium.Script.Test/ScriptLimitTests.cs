@@ -104,6 +104,37 @@ namespace Rillium.Script.Test
         }
 
         [TestMethod]
+        public async Task ArraysDoubledByALoopAreLimited()
+        {
+            const string source = "var a = [1]; for (var i = 0; i < 40; i++) { a = [a, a]; } a;";
+            ScriptLimitException exception =
+                Assert.ThrowsException<ScriptLimitException>(() => Evaluator.Run(source));
+            Assert.AreEqual(
+                "Line 1. The script exceeds the maximum of 1000000 array elements.", exception.Message);
+            await Assert.ThrowsExceptionAsync<ScriptLimitException>(() => Evaluator.RunAsync(source));
+        }
+
+        [TestMethod]
+        public void ArrayElementLimitCountsNestedElements()
+        {
+            ScriptOptions options = new ScriptOptions { MaxArrayElements = 5 };
+            Assert.AreEqual(5, options.MaxArrayElements);
+            Assert.AreEqual(5, Evaluator.Evaluate<int>("[1, 2, 3, 4, 5]; 5;", options));
+            Assert.AreEqual(2, Evaluator.Evaluate<int>("var a = [[1, 2], [3]]; a.Length;", options));
+            Assert.ThrowsException<ScriptLimitException>(
+                () => Evaluator.Run("[1, 2, 3, 4, 5, 6];", options));
+            Assert.ThrowsException<ScriptLimitException>(
+                () => Evaluator.Run("var a = [1, 2]; [a, a];", options));
+        }
+
+        [DataTestMethod]
+        [DataRow(0)]
+        [DataRow(-1)]
+        public void ArrayElementLimitMustBePositive(int limit) =>
+            Assert.ThrowsException<ArgumentOutOfRangeException>(
+                () => new ScriptOptions { MaxArrayElements = limit });
+
+        [TestMethod]
         public async Task LongChainsAreNotNested()
         {
             string source = "1" + string.Concat(Enumerable.Repeat(" + 1", 1_000));

@@ -19,6 +19,20 @@ namespace Rillium.Script
             }
         }
 
+        /// <summary>
+        ///     How many elements an array can have, including those of nested arrays.
+        ///     The default is 1,000,000.
+        /// </summary>
+        public int MaxArrayElements
+        {
+            get => this.Limits.MaxArrayElements;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+                this.Limits = this.Limits with { MaxArrayElements = value };
+            }
+        }
+
         // AddFunction (sync, returns value)
 
         public ScriptOptions AddFunction<TOut>(string name, Func<TOut> function) =>

@@ -53,5 +53,29 @@ namespace Rillium.Script.Test
         public void IndexOutsideArrayThrows(string source) =>
             TestHelpers.ShouldThrowWithMessage<ScriptException>(
                 "Line 1. Index was outside the bounds of the array.", () => Evaluator.Run(source, 1).output);
+
+        [DataTestMethod]
+        [DataRow("0 / 0")]
+        [DataRow("1 / 0")]
+        [DataRow("-1 / 0")]
+        public void IndexThatIsNotFiniteThrows(string index)
+        {
+            ScriptException exception = Assert.ThrowsException<ScriptException>(
+                () => Evaluator.Run($"var a = [7, 8]; a[{index}];"));
+            Assert.AreEqual("Line 1. Invalid array index value.", exception.Message);
+        }
+
+        [DataTestMethod]
+        [DataRow("Sum")]
+        [DataRow("Min")]
+        [DataRow("Max")]
+        [DataRow("Average")]
+        public void AggregateOfActionResultThrowsScriptException(string member)
+        {
+            ScriptOptions options = new ScriptOptions().AddAction("act", () => { });
+            ScriptException exception = Assert.ThrowsException<ScriptException>(
+                () => Evaluator.Run($"var a = [act(), 1]; a.{member}();", options));
+            Assert.AreEqual("Line 1. Could not perform aggregate on non numeric array.", exception.Message);
+        }
     }
 }

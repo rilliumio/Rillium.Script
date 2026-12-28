@@ -27,28 +27,27 @@
                     return new NumberExpression(this.Token, ae.Value.Count);
 
                 case ArraySummaryId.Sum:
-                    return new NumberExpression(this.Token, this.GetList(ae, scope).Sum());
+                    return new NumberExpression(this.Token, this.GetList(ae).Sum());
 
                 case ArraySummaryId.Max:
-                    return new NumberExpression(this.Token, this.GetList(ae, scope).Max());
+                    return new NumberExpression(this.Token, this.GetList(ae).Max());
 
                 case ArraySummaryId.Min:
-                    return new NumberExpression(this.Token, this.GetList(ae, scope).Min());
+                    return new NumberExpression(this.Token, this.GetList(ae).Min());
 
                 case ArraySummaryId.Average:
-                    return new NumberExpression(this.Token, this.GetList(ae, scope).Average());
+                    return new NumberExpression(this.Token, this.GetList(ae).Average());
 
                 default: throw new ScriptException(this.Token.AtLine($"Invalid aggregate identifier '{this.arraySummaryId}'."));
             }
         }
 
-        private List<double> GetList(ArrayExpression ex, Scope scope)
+        private List<double> GetList(ArrayExpression ex)
         {
             var m = new List<double>();
             foreach (var e in ex.Value)
             {
-                var r = e.Evaluate(scope);
-                if (r is not NumberExpression ne)
+                if (e is not NumberExpression ne)
                 {
                     throw new ScriptException(
                         this.Token.AtLine("Could not perform aggregate on non numeric array."));

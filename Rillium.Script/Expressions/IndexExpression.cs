@@ -36,7 +36,7 @@
                     $"variable '{this.arrayVariable.Name.Value}' of type '{this.arrayVariable.Name.Id}'."));
             }
 
-            if (evaluatedIndex is not NumberExpression i)
+            if (evaluatedIndex is not NumberExpression i || !double.IsFinite(i.Value))
             {
                 throw new ScriptException(this.Token.AtLine("Invalid array index value."));
             }

@@ -6,11 +6,12 @@ namespace Rillium.Script
     /// <summary>
     ///     Limits that keep a script from exhausting the resources of its host.
     /// </summary>
-    internal sealed record ScriptLimits(int MaxNestingDepth)
+    internal sealed record ScriptLimits(int MaxNestingDepth, int MaxArrayElements)
     {
         public const int DefaultMaxNestingDepth = 200;
+        public const int DefaultMaxArrayElements = 1_000_000;
 
-        public static readonly ScriptLimits Default = new(DefaultMaxNestingDepth);
+        public static readonly ScriptLimits Default = new(DefaultMaxNestingDepth, DefaultMaxArrayElements);
 
         public void CheckNestingDepth(int depth, Token token)
         {
@@ -18,6 +19,15 @@ namespace Rillium.Script
             {
                 throw new ScriptLimitException(token.AtLine(
                     $"The script exceeds the maximum nesting depth of {this.MaxNestingDepth}."));
+            }
+        }
+
+        public void CheckArrayElements(long count, Token token)
+        {
+            if (count > this.MaxArrayElements)
+            {
+                throw new ScriptLimitException(token.AtLine(
+                    $"The script exceeds the maximum of {this.MaxArrayElements} array elements."));
             }
         }
 
